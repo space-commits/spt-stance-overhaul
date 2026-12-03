@@ -158,6 +158,7 @@ Tracks a single stance's animation progress:
 Stance offsets are applied by piggybacking on the game's `Spring` system:
 
 1. `InitSprings()`: `StancePositionSpring = new InterpolatedSpring(Cloner.ShallowClone(PWA.HandsContainer.HandsPosition))` — shallow clone preserves spring settings but is a separate instance. The wrapper interpolates reads between the last two tick states, so its output changes every frame above 60 fps
+   - Exception: the alt aim ADS kick springs (`AdsPositionSpring`/`AdsRotationSpring`) are owned and created by `AdsAnimator`, not `InitSprings()`. They're stepped and reset by the patches below but not added in `SpringGetPatch`; `AdsAnimator.ApplyAdsKickToPose` applies them after EFT's recoil step
 2. **`SpringUpdatePatch`** (prefix on `Spring.FixedUpdate`): When the game updates `HandsPosition` or `HandsRotation`, also calls `FixedUpdate` on the cloned spring
 3. **`SpringResetPatch`** (postfix on `Spring.Reset`): Resets the cloned spring when the game resets
 4. **`SpringGetPatch`** (postfix on `Spring.Get`): Adds the cloned spring's value to the result → position/rotation offset applied

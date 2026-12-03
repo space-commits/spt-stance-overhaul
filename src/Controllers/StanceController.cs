@@ -324,9 +324,6 @@ namespace StanceOverhaul.Controllers
         public InterpolatedSpring StanceRotationSpring { get; private set; }
         public InterpolatedSpring OffsetPositionSpring { get; private set; }
         public InterpolatedSpring OffsetRotationSpring { get; private set; }
-        // alt aim ADS kick (AdsAnimator). Applied by hand after EFT's recoil step, not through SpringGetPatch
-        public InterpolatedSpring AdsPositionSpring { get; private set; }
-        public InterpolatedSpring AdsRotationSpring { get; private set; }
 
         private List<StanceBase> _stances = new List<StanceBase>();
         public PatrolStance PatrolStance { get; private set; }
@@ -342,7 +339,7 @@ namespace StanceOverhaul.Controllers
         public IStance? CurrentStance => _stanceState.ActiveStance;
         public StatsSystem StatsHandlerInstance => _statsSystem;
         public StanceInputListener InputListenerInstance => _inputListener;
-        internal AdsAnimator AdsAnimatorInstance => _adsAnimator;
+        public AdsAnimator AdsAnimatorInstance => _adsAnimator;
         public bool IsDoingTacSprint => _tacSprintSystem.IsDoingTacSprint;
 
         // never while aiming, for any stance, so a hipfire bonus can't leak into ADS
@@ -417,23 +414,6 @@ namespace StanceOverhaul.Controllers
 
             OffsetPositionSpring = new InterpolatedSpring(Cloner.ShallowClone(PlayerStateInstance.PWA.HandsContainer.HandsPosition));
             OffsetRotationSpring = new InterpolatedSpring(Cloner.ShallowClone(PlayerStateInstance.PWA.HandsContainer.HandsRotation));
-
-            AdsPositionSpring = new InterpolatedSpring(CloneAsImpulseSpring(PlayerStateInstance.PWA.HandsContainer.HandsPosition));
-            AdsRotationSpring = new InterpolatedSpring(CloneAsImpulseSpring(PlayerStateInstance.PWA.HandsContainer.HandsRotation));
-        }
-
-        // the clone copies EFT's live state (Zero, Current, Velocity, pending forces). Clear it all so the spring rests at exactly 0
-        private static Spring CloneAsImpulseSpring(Spring source)
-        {
-            Spring spring = Cloner.ShallowClone(source);
-            spring.Zero = Vector3.zero;
-            spring.Current = Vector3.zero;
-            spring.Velocity = Vector3.zero;
-            spring.ForceAccumulator = Vector3.zero;
-            spring.ForceAccumulatorLimitless = Vector3.zero;
-            spring._update = false;
-            spring.InputIntensity = 1f;
-            return spring;
         }
 
         private void InitStateControllers()

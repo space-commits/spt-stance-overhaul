@@ -1,6 +1,7 @@
 using EFT;
 using EFT.Animations;
 using HarmonyLib;
+using RealismCommonLib.Utils;
 using StanceOverhaul.SubSystem.Aiming;
 using UnityEngine;
 using static RealismCommonLib.Plugin;
@@ -29,7 +30,7 @@ namespace StanceOverhaul.SubSystem.Animator
     /// - EFT's ADS sway push, re-rolled and applied per physics tick (SpringUpdatePatch -> ApplyAimSwayTick).
     /// Tuning notes: docs/implementation-plans/Alt-Aim-ADS-Feel-Springs-Plan.md.
     /// </summary>
-    internal class AdsAnimator : ISubSystem
+    public class AdsAnimator : ISubSystem
     {
         private const float MinAltAimWeight = 0.05f;
         private const float KickRandomMin = 0.96f; //this should be increase by stamina depletion and health state
@@ -77,9 +78,29 @@ namespace StanceOverhaul.SubSystem.Animator
         // our roll of EFT's ADS sway push, applied per physics tick by ApplyAimSwayTick
         private Vector3 _aimSwayPush;
 
+        // the kick springs. Stepped and reset by SpringUpdatePatch / SpringResetPatch, applied by ApplyAdsKickToPose, not through SpringGetPatch
+        public InterpolatedSpring AdsPositionSpring { get; }
+        public InterpolatedSpring AdsRotationSpring { get; }
+
         public AdsAnimator(StanceAimSystem aimSystem)
         {
             _aimSystem = aimSystem;
+            AdsPositionSpring = new InterpolatedSpring(CloneAsImpulseSpring(PlayerStateInstance.PWA.HandsContainer.HandsPosition));
+            AdsRotationSpring = new InterpolatedSpring(CloneAsImpulseSpring(PlayerStateInstance.PWA.HandsContainer.HandsRotation));
+        }
+
+        // the clone copies EFT's live state (Zero, Current, Velocity, pending forces). Clear it all so the spring rests at exactly 0
+        private static Spring CloneAsImpulseSpring(Spring source)
+        {
+            Spring spring = Cloner.ShallowClone(source);
+            spring.Zero = Vector3.zero;
+            spring.Current = Vector3.zero;
+            spring.Velocity = Vector3.zero;
+            spring.ForceAccumulator = Vector3.zero;
+            spring.ForceAccumulatorLimitless = Vector3.zero;
+            spring._update = false;
+            spring.InputIntensity = 1f;
+            return spring;
         }
 
         public void RunOnAwake()
@@ -168,10 +189,10 @@ namespace StanceOverhaul.SubSystem.Animator
             float damping = stats.GetSpringDamping() * KickSpringDampingMultiplier;
             float returnSpeed = stats.GetSpringReturnSpeed() * KickSpringReturnSpeedMultiplier;
 
-            StanceControllerInstance.AdsPositionSpring.Damping = damping;
-            StanceControllerInstance.AdsRotationSpring.Damping = damping;
-            StanceControllerInstance.AdsPositionSpring.ReturnSpeed = returnSpeed;
-            StanceControllerInstance.AdsRotationSpring.ReturnSpeed = returnSpeed;
+            AdsPositionSpring.Damping = damping;
+            AdsRotationSpring.Damping = damping;
+            AdsPositionSpring.ReturnSpeed = returnSpeed;
+            AdsRotationSpring.ReturnSpeed = returnSpeed;
         }
 
         // after MoveGunToCamera, so the progress is this frame's. The kick is used on the next spring tick
@@ -212,8 +233,8 @@ namespace StanceOverhaul.SubSystem.Animator
                 stats.GetAdsKickModifier(position.y),
                 stats.GetAdsKickModifier(position.z));
 
-            StanceControllerInstance.AdsRotationSpring.AddAccelerationLimitless(Vector3.Scale(rotationKick, RandomScale()) * pwa.IntensityByPoseLevel);
-            StanceControllerInstance.AdsPositionSpring.AddAccelerationLimitless(Vector3.Scale(positionKick, RandomScale()) * pwa.IntensityByPoseLevel);
+            AdsRotationSpring.AddAccelerationLimitless(Vector3.Scale(rotationKick, RandomScale()) * pwa.IntensityByPoseLevel);
+            AdsPositionSpring.AddAccelerationLimitless(Vector3.Scale(positionKick, RandomScale()) * pwa.IntensityByPoseLevel);
         }
 
         private static Vector3 RandomScale()
@@ -227,8 +248,8 @@ namespace StanceOverhaul.SubSystem.Animator
             if (StanceControllerInstance.IsInThirdPerson || pwa.IsMountedState)
                 return;
 
-            Vector3 positionOffset = StanceControllerInstance.AdsPositionSpring.Get();
-            Vector3 rotationOffset = StanceControllerInstance.AdsRotationSpring.Get();
+            Vector3 positionOffset = AdsPositionSpring.Get();
+            Vector3 rotationOffset = AdsRotationSpring.Get();
 
             // like position recoil in ApplyPosition: the pivots below are attached to the root, so translating first is the same
             if (positionOffset.sqrMagnitude > ApplySqrThreshold)

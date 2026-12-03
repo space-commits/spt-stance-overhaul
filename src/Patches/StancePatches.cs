@@ -1,4 +1,4 @@
-﻿using EFT;
+using EFT;
 using EFT.Animations;
 using EFT.Ballistics;
 using EFT.InventoryLogic;
@@ -740,7 +740,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetPositionSpring.FixedUpdate(dt, nFixedFrames);
-                StanceControllerInstance.AdsPositionSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsAnimatorInstance.AdsPositionSpring.FixedUpdate(dt, nFixedFrames);
             }
 
 
@@ -748,7 +748,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetRotationSpring.FixedUpdate(dt, nFixedFrames);
-                StanceControllerInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
                 // EFT steps SwaySpring right after HandsRotation in the same tick
                 StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(PlayerStateInstance.PWA);
             }
@@ -771,7 +771,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.Reset();
                 StanceControllerInstance.OffsetPositionSpring.Reset();
-                StanceControllerInstance.AdsPositionSpring.Reset();
+                StanceControllerInstance.AdsAnimatorInstance.AdsPositionSpring.Reset();
             }
 
 
@@ -779,7 +779,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.Reset();
                 StanceControllerInstance.OffsetRotationSpring.Reset();
-                StanceControllerInstance.AdsRotationSpring.Reset();
+                StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.Reset();
             }
         }
     }
