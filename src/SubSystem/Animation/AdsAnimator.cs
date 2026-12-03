@@ -28,7 +28,6 @@ namespace StanceOverhaul.SubSystem.Animator
     ///   applied by hand right after EFT's recoil step (PostRecoilPosePatch -> ApplyAdsKickToPose) the same way EFT applies hand recoil,
     ///   so alt aim treats the kick as recoil;
     /// - EFT's ADS sway push, re-rolled and applied per physics tick (SpringUpdatePatch -> ApplyAimSwayTick).
-    /// Tuning notes: docs/implementation-plans/Alt-Aim-ADS-Feel-Springs-Plan.md.
     /// </summary>
     public class AdsAnimator : ISubSystem
     {

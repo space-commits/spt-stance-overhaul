@@ -274,8 +274,8 @@ The provider returns `false` when `StanceControllerInstance` is destroyed (Unity
 The facts come from the common lib (`WeaponRules`, `GearState`); the policy and config are Stance's.
 - Dev config "Log Aim Blocks" logs the reason on every change.
 - `ItemStats/FaceShieldAdsAttributes` registers inspect rows with the common lib's `ItemAttributeRegistry`: gear "Blocks ADS", face shields (template `FaceShieldComponent`) that don't block "Allows ADS", stock "Shoulder contact" / "Allows ADS with face shield", weapon "Face shield ADS" (live; no shoulder contact row on guns).
-- Stance compiles against `Realism/References/Assembly-CSharp.dll` for the `Realism*` fields.
-- Design: `Realism/docs/Item-Stats-ADS-Plan.md`.
+- Stance compiles against `spt-realism-local-dev-orchestration/References/Assembly-CSharp.dll` for the `Realism*` fields.
+- Design: `spt-realism-local-dev-orchestration/docs/Item-Stats-ADS-Plan.md`.
 
 ### Patches
 In `CameraDeltaTimePatch.cs`:
@@ -339,7 +339,7 @@ Third stance C while incoming B exists (and isn't B or a fade-out case above):
   incoming = new StanceSlot(C, Enter, paused=true), C.OnEnter()
 ```
 
-Known gaps: see `docs/implementation-plans/Stance-Transition-Speedup-Investigation.md`. Collapse (H3) and `ActiveStance` returning null in the in-between states are still open.
+Known gaps: see `spt-realism-local-dev-orchestration/docs/spt-stance-overhaul/implementation-plans/Stance-Transition-Speedup-Investigation.md`. Collapse (H3) and `ActiveStance` returning null in the in-between states are still open.
 
 ## Stance Constants (StanceController)
 ```

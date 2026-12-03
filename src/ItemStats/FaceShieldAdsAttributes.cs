@@ -5,7 +5,7 @@ using RealismCommonLib.Schema;
 
 namespace StanceOverhaul.ItemStats
 {
-    // Inspect panel rows for the face shield ADS rules (Item-Stats-ADS-Plan.md §4.5). Only added while the face shield
+    // Inspect panel rows for the face shield ADS rules. Only added while the face shield
     // aim block is on when the item is built, since they describe what that feature does.
     // Text is in src/Resources/Locales/<lang>.json; the face shield, gear and stock tooltips are legacy's item
     // description lines (description_gen.ts).
@@ -23,7 +23,7 @@ namespace StanceOverhaul.ItemStats
             RealismLocales.AddEmbedded(typeof(FaceShieldAdsAttributes).Assembly);
             ItemAttributeRegistry.Register(CreateRows);
 
-            // Legacy's CanADS/CantADS rows used the SightingRange icon (Item-Stats-Icons-Plan.md §7).
+            // Legacy's CanADS/CantADS rows used the SightingRange icon.
             IconSource sightingRange = IconSource.Vanilla(EItemAttributeId.SightingRange);
             ItemAttributeRegistry.SetIcon(ItemAttributeIds.RealismBlocksAds, sightingRange);
             ItemAttributeRegistry.SetIcon(ItemAttributeIds.RealismAllowsAds, sightingRange);

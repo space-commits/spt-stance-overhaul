@@ -12,7 +12,6 @@ namespace StanceOverhaul.SubSystem.StanceInput
     // Hold the key, move the mouse towards a stance, let go to toggle it. Letting go in the centre cancels the current stance.
     // The cursor stays locked, so the pointer is tracked from raw mouse movement. While it's open SelectionWheelAxesPatch
     // stops the mouse turning the player and InputHookPipeline blocks firing.
-    // See docs/implementation-plans/Stance-Selection-Wheel-Plan.md.
     public class StanceSelectionWheel : ISubSystem
     {
         private class Slice

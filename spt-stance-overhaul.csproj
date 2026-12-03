@@ -37,10 +37,10 @@
       <HintPath>F:\SP EFT\SPT-41X\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- Patched compile reference (Realism/tools/Update-PatchedReference.ps1): has the Realism item stat fields and
+    <!-- Patched compile reference (spt-realism-local-dev-orchestration/tools/Update-PatchedReference.ps1): has the Realism item stat fields and
          attribute ids the common-lib prepatcher adds. Compile-time only. -->
     <Reference Include="Assembly-CSharp">
-      <HintPath>F:\SP EFT\Realism Mod\Client Mods\Realism\References\Assembly-CSharp.dll</HintPath>
+      <HintPath>F:\SP EFT\Realism Mod\Client Mods\spt-realism-local-dev-orchestration\References\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="AnimationSystem.Types">

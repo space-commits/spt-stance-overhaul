@@ -27,7 +27,7 @@ namespace StanceOverhaul.Patches
     // that axis (e.g. a stance) is drawn sheared and its barrel looks more angled than its real rotation. LaserBeam aims along
     // transform.rotation, which ignores that shear, so the laser leaves at an angle to the visible barrel. For the duration of
     // LateUpdate, point the emitter along its sheared forward (the same direction AdjustShotVectors gives bullets), then restore it.
-    // Skips other players' lasers, third person and a scale of 1 (FOV-Fix FOV Scale 1). See Realism docs/Assembly/Lasers-Lights-And-FOV-Scale.md.
+    // Skips other players' lasers, third person and a scale of 1 (FOV-Fix FOV Scale 1).
     public class LaserBeamFovShearPatch : ModulePatch
     {
         private static readonly AccessTools.FieldRef<LaserBeam, Light> _lightRef = AccessTools.FieldRefAccess<LaserBeam, Light>("_light");
@@ -133,7 +133,7 @@ namespace StanceOverhaul.Patches
     // Stops the mouse turning the player and the free-look head while the stance selection wheel is open.
     // Movement and lean are left alone, so the player can keep walking. Indices follow EAxis:
     // 0-1 move, 2-3 turn, 4-5 free look, 6 lean. InputPreset.UpdateInput refills the array every Update,
-    // so zeroing it in place is safe. See docs/Assembly/Input-And-Keybinds.md ("Axes and custom input nodes").
+    // so zeroing it in place is safe.
     public class SelectionWheelAxesPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -151,7 +151,7 @@ namespace StanceOverhaul.Patches
     }
 
     // EFT reads this skill buff once when a search starts revealing items:
-    // per-item time = Random.Range(1, 3) / (1 + AttentionLootSpeed + (on a body ? SearchBuffSpeed : 0)). See docs/Assembly/Looting-Search.md.
+    // per-item time = Random.Range(1, 3) / (1 + AttentionLootSpeed + (on a body ? SearchBuffSpeed : 0)).
     // AttentionLootSpeed is in both the container and body formula, so a bonus here applies once to every search.
     // Adds a configurable bonus to it for the local player while in Patrol stance.
     public class PatrolLootSpeedPatch : ModulePatch
@@ -178,7 +178,6 @@ namespace StanceOverhaul.Patches
     // Vanilla calls this right before Door.Interact / UnlockOperation (doors, keys, keycards) to put away the compass.
     // The pistol patrol stance's left hand sets the same animator flag as the compass (UseLeftHand), which makes
     // MovementContext.CanInteract refuse with "Busy now". Raising here lets the left hand be released before that check.
-    // See docs/Assembly/World-Interaction-And-Left-Hand.md.
     public class ResetCanUsePropStatePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -1015,7 +1014,6 @@ namespace StanceOverhaul.Patches
 
     // EFT rests the gun's rotation recoil at a random offset after firing instead of 0, and the aimed camera turns to it,
     // so the camera moved on ADS in/out after a burst. Zero the target so recoil settles back where it started.
-    // See docs/implementation-plans/Recoil-Rest-Offset-Removal-Plan.md
     public class AfterRecoilOffsetPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()

@@ -64,7 +64,6 @@ namespace StanceOverhaul.SubSystem.Animator
 
         // EFT ends a reload operation at a gameplay event (mag seated, round chambered...) while the hands clip keeps playing,
         // so the reload offset follows the hands animator instead: it holds the reload type until layer 1 is back in idle.
-        // See Realism docs/Assembly/Hands-Animation-Completion.md.
         private const int HandsLayer = FirearmsAnimator.HANDS_LAYER_INDEX;
         // the hands get this long in idle to start the animation, otherwise the action never started (e.g. check ammo with no mag)
         private const float HandsStartGrace = 0.6f;
