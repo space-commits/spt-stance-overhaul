@@ -9,14 +9,20 @@ namespace StanceOverhaul.SubSystem.Aiming
 {
     public class StanceAimSystem : ISubSystem
     {
-        private const float AdsInSpeedRecoilModifier = 0.4f;
-        private const float AdsOutSpeedRecoilModifer = 0.5f;
+        private const float AdsInSpeedRecoilModifier = 0.44f;
+        private const float AdsOutSpeedRecoilModifer = 0.55f;
 
         // alt aim speeds are all scaled by the weapon's original aim speed, not the stance-eased PwaAimSpeed. The offset speed is eased by AltAimSpeedModifier instead
         private const float AltAimBlendSpeed = 4.5f;
         private const float WeightSnapThreshold = 0.001f;
         private const float OffsetSnapThresholdSqr = 1e-10f;
         private const float CantedRollSnapThreshold = 0.01f;
+        private const float DisplacementFactorSnapThreshold = 0.001f;
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<ProceduralWeaponAnimation, bool> _isAimingField =
+            HarmonyLib.AccessTools.FieldRefAccess<ProceduralWeaponAnimation, bool>("_isAiming");
+        private static readonly HarmonyLib.AccessTools.FieldRef<ProceduralWeaponAnimation, float> _displacementStrField =
+            HarmonyLib.AccessTools.FieldRefAccess<ProceduralWeaponAnimation, float>("_displacementStr");
 
         // multiplier on the alt aim speed while active aim's roll fades with ADS, lower is slower. 1 = no change
         // multiplier on the roll speed when switching between a canted and an upright sight while already aimed, lower is slower
@@ -38,15 +44,21 @@ namespace StanceOverhaul.SubSystem.Aiming
         // sight switch while aimed: the roll eases at SightSwitchRollSpeedMulti until it reaches its new target
         private Transform? _lastSightBone;
         private bool _sightSwitchRoll;
+        // our eased copy of EFT's sway displacement factor (0.25 aimed, 1 not), see GetSwayDisplacementCorrection
+        private float _easedDisplacementFactor = 1f;
 
         // 1 = alt aim (gun moves to camera), 0 = vanilla (camera moves to sights)
         public float AltAimWeight { get; private set; }
+
+        // 0..1 ADS progress eased at the same rate as the gun offset, so it equals the gun's travel fraction
+        public float AdsProgress { get; private set; }
 
         public void RunOnAwake()
         {
             _smoothedOffset = Vector3.zero;
             _smoothedRecoilFollow = Vector3.zero;
             AltAimWeight = 0f;
+            _easedDisplacementFactor = 1f;
             _gateWeight = 0f;
             ResetCantedRoll();
 
@@ -166,6 +178,7 @@ namespace StanceOverhaul.SubSystem.Aiming
             {
                 _smoothedOffset = Vector3.zero;
                 _smoothedRecoilFollow = Vector3.zero;
+                AdsProgress = 0f;
                 return;
             }
 
@@ -237,6 +250,7 @@ namespace StanceOverhaul.SubSystem.Aiming
             float t = 1f - Mathf.Exp(-CalAimSpeed(pwa) * dt);
 
             _smoothedOffset = Vector3.Lerp(_smoothedOffset, correction, t);
+            AdsProgress = Mathf.Lerp(AdsProgress, pwa.IsAiming ? 1f : 0f, t);
 
             // same rate LerpCamera moves the vanilla camera's xy by (raised while firing by CameraSmoothBlender), so the kick and catch-up match vanilla
             float recoilT = 1f - Mathf.Exp(-Patches.CameraDeltaTimePatch.CameraLerpRate(pwa) * dt);
@@ -252,6 +266,39 @@ namespace StanceOverhaul.SubSystem.Aiming
 
             Vector3 basePosition = root.localPosition;
             root.localPosition = basePosition + _smoothedOffset + _smoothedRecoilFollow;
+        }
+
+        /// <summary>
+        /// EFT switches its extra sway displacement between AimingDisplacementStr and 1 the frame _isAiming flips.
+        /// With alt aim's still camera, a sway swing at that moment snaps the gun. This eases our own copy of the factor at alt aim speed and
+        /// returns the difference, which PreRecoilPosePatch adds to the hands rotation. Exactly vanilla at rest.
+        /// </summary>
+        public Vector3 GetSwayDisplacementCorrection(ProceduralWeaponAnimation pwa, float dt)
+        {
+            // what EFT uses this frame
+            float vanillaFactor = _isAimingField(pwa) ? pwa.AimingDisplacementStr : 1f;
+
+            // no weapon: nothing to ease. Third person: PreRecoilPosePatch also runs for ApplySimpleRotation, which has no sway term.
+            // Matching EFT here means the ease starts from the right value next time
+            if (!PlayerStateInstance.WeaponIsReady || StanceControllerInstance.IsInThirdPerson)
+            {
+                _easedDisplacementFactor = vanillaFactor;
+                return Vector3.zero;
+            }
+
+            // same rate as the alt aim gun offset, so the factor changes as the gun travels
+            float t = 1f - Mathf.Exp(-CalAimSpeed(pwa) * dt);
+            _easedDisplacementFactor = Mathf.Lerp(_easedDisplacementFactor, vanillaFactor, t);
+            if (Mathf.Abs(_easedDisplacementFactor - vanillaFactor) < DisplacementFactorSnapThreshold)
+                _easedDisplacementFactor = vanillaFactor;
+
+            if (AltAimWeight <= 0f || _easedDisplacementFactor == vanillaFactor)
+                return Vector3.zero;
+
+            // EFT already applied vanillaFactor; add the part that makes it eased instead
+            Vector3 sway = pwa.HandsContainer.SwaySpring.Value;
+            float extra = _displacementStrField(pwa) * (_easedDisplacementFactor - vanillaFactor) * AltAimWeight;
+            return new Vector3(sway.x * extra, 0f, sway.z * extra);
         }
 
         // a canted sight is the selected sight and alt aim handles its roll. Deliberately "selected", not "aiming",

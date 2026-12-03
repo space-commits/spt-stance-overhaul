@@ -25,6 +25,7 @@ namespace StanceOverhaul
         void Awake()
         {
             PluginConfig.InitConfigBindings(Config);
+            SubSystem.StanceInput.StanceKeybinds.Register();
 
             ModuleServices.Register<IStanceInfo>(new StanceInfoProvider());
 
@@ -51,8 +52,7 @@ namespace StanceOverhaul
             new ElbowIKPatch().Enable();
             new PropSoundPatch().Enable();
             new PreRecoilPosePatch().Enable();
-            new PostRecoilPosePatch().Enable();
-            new AfterRecoilOffsetPatch().Enable();
+            new PostRecoilPosePatch().Enable();            new AfterRecoilOffsetPatch().Enable();
             new UpdateCurrentScopeRotationPatch().Enable();
 
             //State & Stats

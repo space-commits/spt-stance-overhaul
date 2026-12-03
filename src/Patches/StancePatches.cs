@@ -740,6 +740,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetPositionSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsPositionSpring.FixedUpdate(dt, nFixedFrames);
             }
 
 
@@ -747,6 +748,9 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetRotationSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
+                // EFT steps SwaySpring right after HandsRotation in the same tick
+                StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(PlayerStateInstance.PWA);
             }
         }
     }
@@ -767,6 +771,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.Reset();
                 StanceControllerInstance.OffsetPositionSpring.Reset();
+                StanceControllerInstance.AdsPositionSpring.Reset();
             }
 
 
@@ -774,6 +779,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.Reset();
                 StanceControllerInstance.OffsetRotationSpring.Reset();
+                StanceControllerInstance.AdsRotationSpring.Reset();
             }
         }
     }
@@ -948,7 +954,8 @@ namespace StanceOverhaul.Patches
     }
 
     // weapon pose just before EFT's rotation recoil, DeferredRotateWithCustomOrder runs right before it in ApplyComplexRotation.
-    // Also captures the same pose without the stance springs, for CalculateCameraPositionPatch's aiming depth
+    // Also captures the same pose without the stance springs, for CalculateCameraPositionPatch's aiming depth,
+    // and eases EFT's sway displacement switch on ADS in/out for alt aim (StanceAimSystem.GetSwayDisplacementCorrection)
     public class PreRecoilPosePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -957,11 +964,16 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 worldPivot, Vector3 rotation,
+        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 worldPivot, ref Vector3 rotation,
             Quaternion ____local, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
         {
             if (PlayerStateInstance?.PWA != __instance) return;
             if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+
+            // EFT switches part of the sway on ADS in/out in a single frame, which snaps the gun under alt aim. This eases it,
+            // see StanceAimSystem.GetSwayDisplacementCorrection. rotation is the full hands rotation EFT is about to apply (sway included).
+            // Added before the capture below, so the stance-free pose has the same sway
+            rotation += StanceControllerInstance.GetSwayDisplacementCorrection(__instance, Time.deltaTime);
 
             // the same values SpringGetPatch added to HandsPosition.Get() / HandsRotation.Get() this frame
             Vector3 stancePosition = StanceControllerInstance.StanceAndOffsetPosition;
@@ -980,7 +992,8 @@ namespace StanceOverhaul.Patches
         }
     }
 
-    // weapon pose just after EFT's rotation recoil, ApplyAimingAlignment runs right after it in ApplyComplexRotation
+    // weapon pose just after EFT's rotation recoil, ApplyAimingAlignment runs right after it in ApplyComplexRotation.
+    // The alt aim ADS kick is added here first, so the capture counts it as recoil
     public class PostRecoilPosePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -989,9 +1002,13 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
+        private static void PatchPrefix(ProceduralWeaponAnimation __instance, ref Vector3 ____temporaryPosition, ref Quaternion ____temporaryRotation)
         {
             if (PlayerStateInstance?.PWA != __instance) return;
+
+            if (StanceControllerInstance != null && StanceControllerInstance.AwakeRan)
+                StanceControllerInstance.AdsAnimatorInstance.ApplyAdsKickToPose(__instance, ref ____temporaryPosition, ref ____temporaryRotation);
+
             RecoilPoseCapture.CapturePostRecoil(__instance.HandsContainer.WeaponRootAnim.parent, ____temporaryPosition, ____temporaryRotation);
         }
     }

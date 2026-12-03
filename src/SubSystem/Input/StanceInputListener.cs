@@ -11,6 +11,7 @@ using static StanceOverhaul.Plugin;
 using Comfort.Common;
 using EFT.InputSystem;
 using EFT.UI.Screens;
+using RealismCommonLib.Keybinds;
 
 namespace StanceOverhaul.SubSystem.StanceInput
 {
@@ -215,7 +216,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void CheckForPatrolInput()
         {
-            if (Input.GetKeyDown(PluginConfig.PatrolKeybind.Value.MainKey) && PluginConfig.PatrolKeybind.Value.Modifiers.All(Input.GetKey))
+            if (StanceKeybinds.Patrol.ConsumePress())
             {
                 StanceInputEvents.RaiseTogglePatrolStance();
             }
@@ -223,7 +224,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void CheckForLowReadyInput()
         {
-            if (Input.GetKeyDown(PluginConfig.LowReadyKeybind.Value.MainKey) && PluginConfig.LowReadyKeybind.Value.Modifiers.All(Input.GetKey))
+            if (StanceKeybinds.LowReady.ConsumePress())
             {
                 StanceInputEvents.RaiseToggleLowReady();
             }
@@ -231,7 +232,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void CheckForHighReadyInput()
         {
-            if (Input.GetKeyDown(PluginConfig.HighReadyKeybind.Value.MainKey) && PluginConfig.HighReadyKeybind.Value.Modifiers.All(Input.GetKey))
+            if (StanceKeybinds.HighReady.ConsumePress())
             {
                 StanceInputEvents.RaiseToggleHighReady();
             }
@@ -239,7 +240,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void CheckForShortStockInput()
         {
-            if (Input.GetKeyDown(PluginConfig.ShortStockKeybind.Value.MainKey) && PluginConfig.ShortStockKeybind.Value.Modifiers.All(Input.GetKey))
+            if (StanceKeybinds.ShortStock.ConsumePress())
             {
                 StanceInputEvents.RaiseToggleShortStock();
             }
@@ -249,7 +250,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
         {
             if (!_meleeIsToggleable) return;
 
-            if (Input.GetKeyDown(PluginConfig.MeleeKeybind.Value.MainKey) && PluginConfig.MeleeKeybind.Value.Modifiers.All(Input.GetKey))
+            if (StanceKeybinds.Melee.ConsumePress())
             {
                 StanceInputEvents.RaiseToggleMelee();
                 _meleeIsToggleable = false;
@@ -263,14 +264,12 @@ namespace StanceOverhaul.SubSystem.StanceInput
                 return;
 
             bool activeAimOverridesAds = AnyControlHeld(_aimControls) && StanceControllerInstance.AdsIsBlocked;
-            // Configs from before the selection wheel still have active aim on the wheel's default key.
-            // The wheel wins, or every press that opens it would also enter active aim.
-            KeyCode activeAimKey = PluginConfig.ActiveAimKeybind.Value.MainKey;
-            bool keyIsUsedByWheel = activeAimKey != KeyCode.None && activeAimKey == PluginConfig.StanceSelectorKeybind.Value.MainKey;
+            // Configs from before the selection wheel still have active aim on the wheel's default key (Mouse4).
+            // Identical chords both fire, so the wheel wins here, or every press that opens it would also enter active aim.
+            // Different chords that share a key are already sorted out by EFT's input.
+            bool keyIsUsedByWheel = ModKeybinds.SameChord(PluginConfig.ActiveAimKeybind.Value, PluginConfig.StanceSelectorKeybind.Value);
 
-            bool keyIsHeld = !keyIsUsedByWheel
-                && Input.GetKey(activeAimKey)
-                && PluginConfig.ActiveAimKeybind.Value.Modifiers.All(Input.GetKey);
+            bool keyIsHeld = !keyIsUsedByWheel && StanceKeybinds.ActiveAim.IsHeld;
             bool anyHeld = keyIsHeld || activeAimOverridesAds;
 
             if (!PluginConfig.ToggleActiveAim.Value)

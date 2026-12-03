@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using BepInEx.Configuration;
 using StanceOverhaul.Enums;
 using TMPro;
 using UnityEngine;
@@ -143,8 +141,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void RunOnUpdate(float deltaTime)
         {
-            KeyboardShortcut key = PluginConfig.StanceSelectorKeybind.Value;
-            bool keyIsHeld = key.MainKey != KeyCode.None && Input.GetKey(key.MainKey) && key.Modifiers.All(Input.GetKey);
+            bool keyIsHeld = StanceKeybinds.Selector.IsHeld;
 
             // Same gate as the stance keys, no wheel on pistols for now
             bool canBeOpen = !_inputListener.StanceInputBlocked && !WeaponStateInstance.TreatAsPistol;

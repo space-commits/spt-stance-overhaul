@@ -222,6 +222,7 @@ namespace StanceOverhaul
         public static ConfigEntry<EWheelStance> WheelUpperRightStance { get; set; } = null!;
         public static ConfigEntry<EWheelStance> WheelLowerRightStance { get; set; } = null!;
         public static ConfigEntry<float> StanceSfxModifier { get; set; } = null!;
+        public static ConfigEntry<float> AimSwayModifier { get; set; } = null!;
         public static ConfigEntry<bool> EnableAnimationFixes { get; set; } = null!;
         public static ConfigEntry<bool> OverrideCollision { get; set; } = null!;
         public static ConfigEntry<bool> OverrideMounting { get; set; } = null!;
@@ -337,6 +338,7 @@ namespace StanceOverhaul
             EnableNVGAimBlock = config.Bind<bool>(general, "Enable NVG Aim Block", true, new ConfigDescription("Magnified Optics Block ADS When Using NVGs.", null, new ConfigurationManagerAttributes { Order = 5, Browsable = true }));
             EnableThermalAimBlock = config.Bind<bool>(general, "Enable Thermal Aim Block", true, new ConfigDescription("Can't Aim With Sights When Using Thermal Goggles.", null, new ConfigurationManagerAttributes { Order = 5, Browsable = true }));
             StanceSfxModifier = config.Bind<float>(general, "Stance Sfx Volume Modifier", 1f, new ConfigDescription("Gear rattle volume modifer when doing stance related things", new AcceptableValueRange<float>(0f, 3f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 153, Browsable = true }));
+            AimSwayModifier = config.Bind<float>(general, "ADS Displacement Strength", 2f, new ConfigDescription("With the Alternative Aiming System on, multiplier on how much the weapon displaces or sways on ADS.", new AcceptableValueRange<float>(0f, 4f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 152, Browsable = true }));
             StanceBlendSpeed = config.Bind<float>(general, "Stance Blend Speed", 18f, new ConfigDescription("Speed of stance blending transitions", new AcceptableValueRange<float>(0.1f, 100f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 151, IsAdvanced = true, Browsable = true }));
             EnableReloadSpeedChanges = config.Bind<bool>(general, "Enable Reload Speed Changes", true, new ConfigDescription("Reload Speed Is Affected By Stance And Mounting. Recommend to disable if using Fika to avoid desync.", null, new ConfigurationManagerAttributes { Order = 180, Browsable = true }));
 

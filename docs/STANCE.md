@@ -48,7 +48,7 @@ Stance-Overhaul/
 ├── PatchHooks/                      # (empty — future patch hook implementations)
 ├── SpringAnimators/
 │   ├── ISpringAnimator.cs           # Marker interface
-│   ├── AdsAnimator.cs               # TODO/stub
+│   ├── AdsAnimator.cs               # Moved to SubSystem/Animation/. Alt aim ADS kick + ADS sway push; patches call ApplyAdsKickToPose / ApplyAimSwayTick via StanceController.AdsAnimatorInstance
 │   ├── ExtraDetailsAnimator.cs      # TODO/stub
 │   ├── IdleAnimator.cs              # TODO/stub — planned idle animations
 │   └── WiggleAnimator.cs            # TODO/stub
@@ -361,7 +361,7 @@ HIGH_READY_CHECK_AMMO_SPEED_BUFF  = 1.15f
 
 ## Known Limitations & TODOs
 - Several `TODO` comments throughout for refactoring into stance classes or dedicated controllers
-- `SpringAnimators/` classes (`AdsAnimator`, `WiggleAnimator`, `IdleAnimator`, `ExtraDetailsAnimator`) are stubs
+- `SpringAnimators/` classes (`WiggleAnimator`, `IdleAnimator`, `ExtraDetailsAnimator`) are stubs (`AdsAnimator` is implemented, see the tree above)
 - `PatchHooks/` is currently empty
 - ADS speed modifier per stance (commented-out `StanceADSSpeedMulti` in `StanceAimHandler`) not yet implemented
 - `EStanceState` enum exists but the state machine has moved into `StanceState` / `StanceSlot` logic
