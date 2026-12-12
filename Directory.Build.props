@@ -1,6 +1,7 @@
 <Project>
 
-  <!-- SptDir is the SPT install folder (the one with EscapeFromTarkov.exe). Set it with -p:SptDir=..., an SptDir
+  <!-- Shared build setup, identical in every Realism repo; change all copies together.
+       SptDir is the SPT install folder (the one with EscapeFromTarkov.exe). Set it with -p:SptDir=..., an SptDir
        environment variable, or a SptPath.user.props file in this folder or the folder above it.
        DeployToSpt=true (set the same ways) copies the builds into the SPT install. -->
   <PropertyGroup>
