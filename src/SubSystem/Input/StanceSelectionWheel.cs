@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using BepInEx.Configuration;
 using StanceOverhaul.Enums;
 using TMPro;
 using UnityEngine;
@@ -14,7 +12,6 @@ namespace StanceOverhaul.SubSystem.StanceInput
     // Hold the key, move the mouse towards a stance, let go to toggle it. Letting go in the centre cancels the current stance.
     // The cursor stays locked, so the pointer is tracked from raw mouse movement. While it's open SelectionWheelAxesPatch
     // stops the mouse turning the player and InputHookPipeline blocks firing.
-    // See docs/implementation-plans/Stance-Selection-Wheel-Plan.md.
     public class StanceSelectionWheel : ISubSystem
     {
         private class Slice
@@ -143,8 +140,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
 
         public void RunOnUpdate(float deltaTime)
         {
-            KeyboardShortcut key = PluginConfig.StanceSelectorKeybind.Value;
-            bool keyIsHeld = key.MainKey != KeyCode.None && Input.GetKey(key.MainKey) && key.Modifiers.All(Input.GetKey);
+            bool keyIsHeld = StanceKeybinds.Selector.IsHeld;
 
             // Same gate as the stance keys, no wheel on pistols for now
             bool canBeOpen = !_inputListener.StanceInputBlocked && !WeaponStateInstance.TreatAsPistol;

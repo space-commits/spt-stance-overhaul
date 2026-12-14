@@ -112,7 +112,7 @@ public class StanceStaminaSystem : ISubSystem
     {
         get
         {
-            return StanceControllerInstance.IsDoingTacSprint || PlayerStateInstance.Player.Physical.HoldingBreath || PlayerStateInstance.Player.ProceduralWeaponAnimation.IsAiming;
+            return StanceControllerInstance.IsDoingTacSprint || PlayerStateInstance.Player.Physical.HoldingBreath || PlayerStateInstance.PWA.IsAiming;
         }
     }
 
@@ -147,7 +147,7 @@ public class StanceStaminaSystem : ISubSystem
     {
         if (StanceControllerInstance.IsDoingTacSprint)
             return -ComputeDrainRate(PluginConfig.TacSprintDrainRate.Value, true);
-        if (PlayerStateInstance.Player.Physical.HoldingBreath || PlayerStateInstance.Player.ProceduralWeaponAnimation.IsAiming)
+        if (PlayerStateInstance.Player.Physical.HoldingBreath || PlayerStateInstance.PWA.IsAiming)
             return -ComputeDrainRate(BaseIdleDrainRate, true) * AdsDrainPoseModifier;
         return 0f;
     }

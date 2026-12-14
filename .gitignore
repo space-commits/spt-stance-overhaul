@@ -402,3 +402,9 @@ FodyWeavers.xsd
 
 # Local implementation plans
 docs/implementation-plans/
+
+# No DLLs, ever: game, SPT and BepInEx assemblies can't be redistributed
+*.dll
+
+# Local SPT install path for the build
+SptPath.user.props

@@ -48,7 +48,7 @@ Stance-Overhaul/
 ├── PatchHooks/                      # (empty — future patch hook implementations)
 ├── SpringAnimators/
 │   ├── ISpringAnimator.cs           # Marker interface
-│   ├── AdsAnimator.cs               # TODO/stub
+│   ├── AdsAnimator.cs               # Moved to SubSystem/Animation/. Alt aim ADS kick + ADS sway push; patches call ApplyAdsKickToPose / ApplyAimSwayTick via StanceController.AdsAnimatorInstance
 │   ├── ExtraDetailsAnimator.cs      # TODO/stub
 │   ├── IdleAnimator.cs              # TODO/stub — planned idle animations
 │   └── WiggleAnimator.cs            # TODO/stub
@@ -158,6 +158,7 @@ Tracks a single stance's animation progress:
 Stance offsets are applied by piggybacking on the game's `Spring` system:
 
 1. `InitSprings()`: `StancePositionSpring = new InterpolatedSpring(Cloner.ShallowClone(PWA.HandsContainer.HandsPosition))` — shallow clone preserves spring settings but is a separate instance. The wrapper interpolates reads between the last two tick states, so its output changes every frame above 60 fps
+   - Exception: the alt aim ADS kick springs (`AdsPositionSpring`/`AdsRotationSpring`) are owned and created by `AdsAnimator`, not `InitSprings()`. They're stepped and reset by the patches below but not added in `SpringGetPatch`; `AdsAnimator.ApplyAdsKickToPose` applies them after EFT's recoil step
 2. **`SpringUpdatePatch`** (prefix on `Spring.FixedUpdate`): When the game updates `HandsPosition` or `HandsRotation`, also calls `FixedUpdate` on the cloned spring
 3. **`SpringResetPatch`** (postfix on `Spring.Reset`): Resets the cloned spring when the game resets
 4. **`SpringGetPatch`** (postfix on `Spring.Get`): Adds the cloned spring's value to the result → position/rotation offset applied
@@ -265,6 +266,15 @@ The provider returns `false` when `StanceControllerInstance` is destroyed (Unity
 - `StatModifiers.MagReloadSpeed`, `QuickMagReloadSpeed`, `CheckAmmoSpeed`, etc. — registered in `StanceController.AssignReloadHandlers()`
 - `BoolHandlers.CanAim` — gate handle managed by `StanceAimHandler`
 
+### Face shield ADS block (2026-11-25)
+`StanceAimSystem.CheckForAimBlockers` blocks ADS when `EnableFSAimBlock && GearStateInstance.GearBlocksAds && !WeaponStateInstance.AllowsFaceShieldAds`:
+- worn gear with `RealismAllowADS = false` that's in effect (face shields only while lowered);
+- a weapon that doesn't allow it. Weapons without shoulder contact, or whose weapon/stock stat allows face shield ADS, are exempt.
+
+The facts come from the common lib (`WeaponRules`, `GearState`); the policy and config are Stance's.
+- `ItemStats/FaceShieldAdsAttributes` registers inspect rows with the common lib's `ItemAttributeRegistry`: gear "Blocks ADS", face shields (template `FaceShieldComponent`) that don't block "Allows ADS", stock "Shoulder contact" / "Allows ADS with face shield", weapon "Face shield ADS" (live; no shoulder contact row on guns).
+- Stance compiles against `spt-realism-common-lib-prepatch/References/Assembly-CSharp.dll` for the `Realism*` fields.
+
 ### Patches
 In `CameraDeltaTimePatch.cs`:
 - `CameraDeltaTimePatch`: Replaces the `dt` passed to `LerpCamera` so the camera moves evenly and ADS speed matches vanilla at 60 fps, at any frame rate
@@ -327,7 +337,7 @@ Third stance C while incoming B exists (and isn't B or a fade-out case above):
   incoming = new StanceSlot(C, Enter, paused=true), C.OnEnter()
 ```
 
-Known gaps: see `docs/implementation-plans/Stance-Transition-Speedup-Investigation.md`. Collapse (H3) and `ActiveStance` returning null in the in-between states are still open.
+Known gaps: collapse (H3) and `ActiveStance` returning null in the in-between states are still open.
 
 ## Stance Constants (StanceController)
 ```
@@ -350,7 +360,7 @@ HIGH_READY_CHECK_AMMO_SPEED_BUFF  = 1.15f
 
 ## Known Limitations & TODOs
 - Several `TODO` comments throughout for refactoring into stance classes or dedicated controllers
-- `SpringAnimators/` classes (`AdsAnimator`, `WiggleAnimator`, `IdleAnimator`, `ExtraDetailsAnimator`) are stubs
+- `SpringAnimators/` classes (`WiggleAnimator`, `IdleAnimator`, `ExtraDetailsAnimator`) are stubs (`AdsAnimator` is implemented, see the tree above)
 - `PatchHooks/` is currently empty
 - ADS speed modifier per stance (commented-out `StanceADSSpeedMulti` in `StanceAimHandler`) not yet implemented
 - `EStanceState` enum exists but the state machine has moved into `StanceState` / `StanceSlot` logic

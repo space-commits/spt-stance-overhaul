@@ -318,6 +318,7 @@ namespace StanceOverhaul.Controllers
         private StanceReloadSpeedSystem _reloadSpeedSystem;
         private WeaponOffsetAnimator _weaponOffsetAnimator;
         private LeftHandAnimaor _leftHandAnimator;
+        private AdsAnimator _adsAnimator;
 
         public InterpolatedSpring StancePositionSpring { get; private set; }
         public InterpolatedSpring StanceRotationSpring { get; private set; }
@@ -338,6 +339,7 @@ namespace StanceOverhaul.Controllers
         public IStance? CurrentStance => _stanceState.ActiveStance;
         public StatsSystem StatsHandlerInstance => _statsSystem;
         public StanceInputListener InputListenerInstance => _inputListener;
+        public AdsAnimator AdsAnimatorInstance => _adsAnimator;
         public bool IsDoingTacSprint => _tacSprintSystem.IsDoingTacSprint;
 
         // never while aiming, for any stance, so a hipfire bonus can't leak into ADS
@@ -458,6 +460,9 @@ namespace StanceOverhaul.Controllers
             _leftHandAnimator =
                InitStateController(() => new LeftHandAnimaor());
 
+            _adsAnimator =
+                InitStateController(() => new AdsAnimator(_aimSystem));
+
             RunControllerAwake();
         }
 
@@ -500,9 +505,17 @@ namespace StanceOverhaul.Controllers
             }
         }
 
+        // called from PreRecoilPosePatch, added to the hands rotation before EFT applies it
+        public Vector3 GetSwayDisplacementCorrection(ProceduralWeaponAnimation pwa, float dt)
+        {
+            return _aimSystem.GetSwayDisplacementCorrection(pwa, dt);
+        }
+
         public void RunAfterEFTTransformsSet(ProceduralWeaponAnimation pwa, float dt)
         {
             _aimSystem.MoveGunToCamera(pwa, dt);
+            // reads this frame's ADS progress
+            _adsAnimator.CheckForKick(pwa);
         }
 
         private void SubscribeToStanceEvents()

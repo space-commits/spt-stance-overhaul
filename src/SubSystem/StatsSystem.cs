@@ -24,19 +24,33 @@ public struct SpringHandlingProfile
 //TODO: factor in balance
 public class StatsSystem : ISubSystem
 {
-    private const float MinimumWeaponWeghtPerc = 0.35f;
+    private const float MinimumWeaponWeghtPerc = 0.3f;
 
     // Maximum ergo redfuction
-    private const float MaximumErgoReduction = 0.50f;
+    private const float MaximumErgoReduction = 0.55f;
 
     // Controls diminishing returns 1 = linear, > 1 = stronger diminishing returns
-    private const float ErgoExponent = 2.15f;
+    private const float ErgoExponent = 2.0f;
     private const float StaminaWeightExponentRifle = 1.35f;
     private const float StaminaWeightExponentPistol = 2f;
     private const float SpeedWeightExponentRifle = 1.27f;
     private const float SpeedWeightExponentPistol = 3f;
-    private const float AimWeightExponentRifle = 1.35f;
+    private const float AimWeightExponentRifle = 1.27f;
     private const float AimWeightExponentPistol = 3f;
+
+    private const float AdsKickWeightExponentRifle = 1.25f;
+    private const float AdsKickWeightExponentPistol = 1f;
+    // ADS kick fires earlier on heavy guns: the threshold is unchanged up to the pivot value, then ramps down to the min at the max weight
+    private const float AdsKickThresholdPivot = 6.5f;
+    private const float AdsKickThresholdMaxWeight = 12f;
+    private const float AdsKickThresholdMin = 0.1f;
+    private const float AimSwayWeightExponent = 1.3f;
+    private const float AimSwayStrengthModifier = 0.05f;
+    private const float AimSwayDurationWeightExponent = 1.3f;
+    private const float AimSwayDurationModifier = 0.05f;
+    //weight has less of a contribution beyond this point, flattens the curve on the upper end
+    private const float AimSwayUpperThreshold = 6f;
+    private const float AimSwaySoftness = 0.5f;
 
     private const float OffsetWeightExponentRifle = 1.5f;
     private const float OffsetWeightExponentPistol = 5f;
@@ -127,7 +141,8 @@ public class StatsSystem : ISubSystem
         // weapon ergonomics with the equipment penalty applied (armour, rig, backpack). EFT re-runs the weapon variables update when the penalty changes.
         var ergonomics = WeaponStateInstance.TotalErgo * (1f + PlayerStateInstance.Player.ErgonomicsPenalty);
         var weight = WeaponStateInstance.TotalWeaponWeight * ReduceWeightByStrength();
-        var minWeight = WeaponStateInstance.TotalWeaponWeight * MinimumWeaponWeghtPerc;
+        // floor from the strength-reduced weight, so strength and ergo stack independently
+        var minWeight = weight * MinimumWeaponWeghtPerc;
 
         float ergoNormalized = Mathf.Clamp(ergonomics / 100f, 0f, 1f);
 
@@ -206,6 +221,54 @@ public class StatsSystem : ISubSystem
         var weightFactor = Mathf.Pow(EffectiveWeaponWeight, weightExp);
         var modifier = WeaponStateInstance.TreatAsPistol ? 0.28f : 0.25f;
         return baseStanceSpeed / (1 + weightFactor * modifier);
+    }
+
+    /// <summary>
+    /// Alt aim ADS kick: grows with effective weight, so light, high-ergo weapons kick less than heavy, low-ergo ones.
+    /// </summary>
+    public float GetAdsKickModifier(float baseKick)
+    {
+        var weightExp = WeaponStateInstance.TreatAsPistol ? AdsKickWeightExponentPistol : AdsKickWeightExponentRifle;
+        var weightFactor = Mathf.Pow(EffectiveWeaponWeight, weightExp);
+        var modifier = WeaponStateInstance.TreatAsPistol ? 1f : 0.15f;
+        return baseKick * (1 + weightFactor * modifier);
+    }
+
+    /// <summary>
+    /// ADS progress the alt aim ADS kick fires at: the base up to the knee, then linearly down to the min at the max weight.
+    /// </summary>
+    public float GetAdsKickThreshold(float baseThreshold)
+    {
+        float t = Mathf.InverseLerp(AdsKickThresholdPivot, AdsKickThresholdMaxWeight, EffectiveWeaponWeight);
+        return Mathf.Lerp(baseThreshold, AdsKickThresholdMin, t);
+    }
+
+    /// <summary>
+    /// Alt aim ADS sway strength (EFT's _aimSwayStrength, 0-1): every gun gets the base, heavier, lower-ergo guns get more.
+    /// </summary>
+    public float GetAimSwayStrength(float baseStrength)
+    {
+        var weightFactor = Mathf.Pow(SoftCapWeight(EffectiveWeaponWeight, AimSwayUpperThreshold, AimSwaySoftness), AimSwayWeightExponent);
+        return baseStrength + weightFactor * AimSwayStrengthModifier;
+    }
+
+    /// <summary>
+    /// How long (seconds) EFT feeds the ADS sway push in: heavier, lower-ergo guns longer, so their sway is slower and lasts longer.
+    /// </summary>
+    public float GetAimSwayDuration(float baseDuration)
+    {
+        var weightFactor = Mathf.Pow(SoftCapWeight(EffectiveWeaponWeight, AimSwayUpperThreshold, AimSwaySoftness), AimSwayDurationWeightExponent);
+        return baseDuration + weightFactor * AimSwayDurationModifier;
+    }
+
+    /// <summary>
+    /// Weight is unchanged up to the threshold, then each extra kg counts less (logarithmic).
+    /// Softness is roughly how much extra weight still counts nearly in full before it flattens.
+    /// </summary>
+    private static float SoftCapWeight(float weight, float threshold, float softness)
+    {
+        if (weight <= threshold) return weight;
+        return threshold + softness * Mathf.Log(1f + (weight - threshold) / softness);
     }
 
     public float GetWeaponOffset()

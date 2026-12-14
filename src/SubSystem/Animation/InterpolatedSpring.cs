@@ -55,6 +55,9 @@ namespace StanceOverhaul.SubSystem.Animator
             _spring.FixedUpdate(dt, nFixedFrames);
         }
 
+        // builds up until the next tick and skips the AccelerationMax clamp, like a recoil kick
+        public void AddAccelerationLimitless(Vector3 acceleration) => _spring.AddAccelerationLimitless(acceleration);
+
         public void Reset()
         {
             _spring.Reset();

@@ -1,4 +1,4 @@
-﻿using EFT;
+using EFT;
 using EFT.Animations;
 using EFT.Ballistics;
 using EFT.InventoryLogic;
@@ -27,10 +27,11 @@ namespace StanceOverhaul.Patches
     // that axis (e.g. a stance) is drawn sheared and its barrel looks more angled than its real rotation. LaserBeam aims along
     // transform.rotation, which ignores that shear, so the laser leaves at an angle to the visible barrel. For the duration of
     // LateUpdate, point the emitter along its sheared forward (the same direction AdjustShotVectors gives bullets), then restore it.
-    // No-op when the scale is 1 (bots, third person, FOV-Fix FOV Scale 1). See Realism docs/Assembly/Lasers-Lights-And-FOV-Scale.md.
+    // Skips other players' lasers, third person and a scale of 1 (FOV-Fix FOV Scale 1).
     public class LaserBeamFovShearPatch : ModulePatch
     {
         private static readonly AccessTools.FieldRef<LaserBeam, Light> _lightRef = AccessTools.FieldRefAccess<LaserBeam, Light>("_light");
+        private static readonly AccessTools.FieldRef<LaserBeam, bool> _isYourPlayerRef = AccessTools.FieldRefAccess<LaserBeam, bool>("_isYourPlayer");
 
         protected override MethodBase GetTargetMethod()
         {
@@ -38,25 +39,36 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void Prefix(LaserBeam __instance, out Quaternion __state)
+        private static void Prefix(LaserBeam __instance, out Quaternion? __state)
         {
+            // null tells the postfix nothing was changed, so other players' lasers cost no transform work
+            __state = null;
+            if (!_isYourPlayerRef(__instance) || PlayerStateInstance == null) return;
+
+            // nothing is sheared unless the local player is in first person with a scale below 1
+            Player p = PlayerStateInstance.Player;
+            if (p == null || !p.FirstPersonPointOfView || p.RibcageScaleCurrent >= 1f) return;
+
             Transform t = __instance.transform;
-            __state = t.localRotation;
             if (t.parent == null) return;
 
+            Quaternion q = t.localRotation;
+            __state = q;
             // parent matrix only, so the emitter's own scale can't flip or skew its axes
             Matrix4x4 m = t.parent.localToWorldMatrix;
-            t.rotation = Quaternion.LookRotation(m.MultiplyVector(__state * Vector3.forward), m.MultiplyVector(__state * Vector3.up));
+            t.rotation = Quaternion.LookRotation(m.MultiplyVector(q * Vector3.forward), m.MultiplyVector(q * Vector3.up));
         }
 
         [PatchPostfix]
-        private static void Postfix(LaserBeam __instance, Quaternion __state)
+        private static void Postfix(LaserBeam __instance, Quaternion? __state)
         {
+            if (!__state.HasValue) return;
+
             Transform t = __instance.transform;
             Light light = _lightRef(__instance);
             if (light == null)
             {
-                t.localRotation = __state;
+                t.localRotation = __state.Value;
                 return;
             }
 
@@ -64,7 +76,7 @@ namespace StanceOverhaul.Patches
             Transform lt = light.transform;
             Vector3 lightPos = lt.position;
             Quaternion lightRot = lt.rotation;
-            t.localRotation = __state;
+            t.localRotation = __state.Value;
             lt.SetPositionAndRotation(lightPos, lightRot);
         }
     }
@@ -121,7 +133,7 @@ namespace StanceOverhaul.Patches
     // Stops the mouse turning the player and the free-look head while the stance selection wheel is open.
     // Movement and lean are left alone, so the player can keep walking. Indices follow EAxis:
     // 0-1 move, 2-3 turn, 4-5 free look, 6 lean. InputPreset.UpdateInput refills the array every Update,
-    // so zeroing it in place is safe. See docs/Assembly/Input-And-Keybinds.md ("Axes and custom input nodes").
+    // so zeroing it in place is safe.
     public class SelectionWheelAxesPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -139,7 +151,7 @@ namespace StanceOverhaul.Patches
     }
 
     // EFT reads this skill buff once when a search starts revealing items:
-    // per-item time = Random.Range(1, 3) / (1 + AttentionLootSpeed + (on a body ? SearchBuffSpeed : 0)). See docs/Assembly/Looting-Search.md.
+    // per-item time = Random.Range(1, 3) / (1 + AttentionLootSpeed + (on a body ? SearchBuffSpeed : 0)).
     // AttentionLootSpeed is in both the container and body formula, so a bonus here applies once to every search.
     // Adds a configurable bonus to it for the local player while in Patrol stance.
     public class PatrolLootSpeedPatch : ModulePatch
@@ -166,7 +178,6 @@ namespace StanceOverhaul.Patches
     // Vanilla calls this right before Door.Interact / UnlockOperation (doors, keys, keycards) to put away the compass.
     // The pistol patrol stance's left hand sets the same animator flag as the compass (UseLeftHand), which makes
     // MovementContext.CanInteract refuse with "Busy now". Raising here lets the left hand be released before that check.
-    // See docs/Assembly/World-Interaction-And-Left-Hand.md.
     public class ResetCanUsePropStatePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -377,9 +388,10 @@ namespace StanceOverhaul.Patches
             // Elbow points down, outward (left, for the left arm), slightly forward.
             Vector3 elbowDir = (torso.up * -0.6f + (-torso.right) * 0.5f + torso.forward * -0.25f).normalized; // -0.8f + (-torso.right) * 1f + torso.forward * -0.25f
 
+            // Seems to make it worse, noticed with Scope Handjob mod.
             // Guard against collinearity with the target direction (the degenerate case above)
-            if (Mathf.Abs(Vector3.Dot(elbowDir, toTarget)) > 0.9f) // 0.1f
-                elbowDir = Vector3.Slerp(elbowDir, torso.forward, 0.5f).normalized; //  0f
+            // if (Mathf.Abs(Vector3.Dot(elbowDir, toTarget)) > 0.9f) // 0.1f
+            //     elbowDir = Vector3.Slerp(elbowDir, torso.forward, 0.5f).normalized; //  0f
 
             // Hand the elbow back to vanilla when an animation owns it. blind fire is a body animation
             // and Elbow_Left is vanilla's own "animated elbow" weight.
@@ -727,6 +739,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetPositionSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsAnimatorInstance.AdsPositionSpring.FixedUpdate(dt, nFixedFrames);
             }
 
 
@@ -734,6 +747,9 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetRotationSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
+                // EFT steps SwaySpring right after HandsRotation in the same tick
+                StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(PlayerStateInstance.PWA);
             }
         }
     }
@@ -754,6 +770,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StancePositionSpring.Reset();
                 StanceControllerInstance.OffsetPositionSpring.Reset();
+                StanceControllerInstance.AdsAnimatorInstance.AdsPositionSpring.Reset();
             }
 
 
@@ -761,6 +778,7 @@ namespace StanceOverhaul.Patches
             {
                 StanceControllerInstance.StanceRotationSpring.Reset();
                 StanceControllerInstance.OffsetRotationSpring.Reset();
+                StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.Reset();
             }
         }
     }
@@ -935,7 +953,8 @@ namespace StanceOverhaul.Patches
     }
 
     // weapon pose just before EFT's rotation recoil, DeferredRotateWithCustomOrder runs right before it in ApplyComplexRotation.
-    // Also captures the same pose without the stance springs, for CalculateCameraPositionPatch's aiming depth
+    // Also captures the same pose without the stance springs, for CalculateCameraPositionPatch's aiming depth,
+    // and eases EFT's sway displacement switch on ADS in/out for alt aim (StanceAimSystem.GetSwayDisplacementCorrection)
     public class PreRecoilPosePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -944,11 +963,16 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 worldPivot, Vector3 rotation,
+        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 worldPivot, ref Vector3 rotation,
             Quaternion ____local, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
         {
             if (PlayerStateInstance?.PWA != __instance) return;
             if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+
+            // EFT switches part of the sway on ADS in/out in a single frame, which snaps the gun under alt aim. This eases it,
+            // see StanceAimSystem.GetSwayDisplacementCorrection. rotation is the full hands rotation EFT is about to apply (sway included).
+            // Added before the capture below, so the stance-free pose has the same sway
+            rotation += StanceControllerInstance.GetSwayDisplacementCorrection(__instance, Time.deltaTime);
 
             // the same values SpringGetPatch added to HandsPosition.Get() / HandsRotation.Get() this frame
             Vector3 stancePosition = StanceControllerInstance.StanceAndOffsetPosition;
@@ -967,7 +991,8 @@ namespace StanceOverhaul.Patches
         }
     }
 
-    // weapon pose just after EFT's rotation recoil, ApplyAimingAlignment runs right after it in ApplyComplexRotation
+    // weapon pose just after EFT's rotation recoil, ApplyAimingAlignment runs right after it in ApplyComplexRotation.
+    // The alt aim ADS kick is added here first, so the capture counts it as recoil
     public class PostRecoilPosePatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -976,10 +1001,37 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
+        private static void PatchPrefix(ProceduralWeaponAnimation __instance, ref Vector3 ____temporaryPosition, ref Quaternion ____temporaryRotation)
         {
             if (PlayerStateInstance?.PWA != __instance) return;
+
+            if (StanceControllerInstance != null && StanceControllerInstance.AwakeRan)
+                StanceControllerInstance.AdsAnimatorInstance.ApplyAdsKickToPose(__instance, ref ____temporaryPosition, ref ____temporaryRotation);
+
             RecoilPoseCapture.CapturePostRecoil(__instance.HandsContainer.WeaponRootAnim.parent, ____temporaryPosition, ____temporaryRotation);
+        }
+    }
+
+    // EFT rests the gun's rotation recoil at a random offset after firing instead of 0, and the aimed camera turns to it,
+    // so the camera moved on ADS in/out after a burst. Zero the target so recoil settles back where it started.
+    public class AfterRecoilOffsetPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(NewRotationRecoilProcess), nameof(NewRotationRecoilProcess.CalculateAfterRecoilWeaponOffset));
+        }
+
+        [PatchPostfix]
+        private static void PatchPostfix(NewRotationRecoilProcess __instance)
+        {
+            if (!PluginConfig.EnableAltAim.Value)
+                return;
+
+            // shared with bots
+            if (!ReferenceEquals(__instance, PlayerStateInstance?.PWA?.Shootingg?.CurrentRecoilEffect?.HandRotationRecoilEffect))
+                return;
+
+            __instance._afterRecoilDefaultPosition = Vector2.zero;
         }
     }
 

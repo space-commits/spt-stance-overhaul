@@ -12,7 +12,7 @@ using RealismCommonLib.Integration;
 
 namespace StanceOverhaul
 {
-    [BepInDependency(RealismCommonLib.Plugin.MOD_GUID)]
+    [BepInDependency(RealismCommonLib.Plugin.MOD_GUID, "1.0.0")]
     [BepInPlugin(MOD_GUID, MOD_NAME, MOD_VERSION)]
     public class Plugin : BaseUnityPlugin
     {
@@ -20,13 +20,16 @@ namespace StanceOverhaul
 
         public const string MOD_GUID = "com.fontaine.spt-stance-overhaul";
         public const string MOD_NAME = "Fontaine-SPTStanceOverhaul";
-        public const string MOD_VERSION = "0.1.1";
+        public const string MOD_VERSION = "0.2.0";
 
         void Awake()
         {
             PluginConfig.InitConfigBindings(Config);
+            SubSystem.StanceInput.StanceKeybinds.Register();
 
             ModuleServices.Register<IStanceInfo>(new StanceInfoProvider());
+
+            ItemStats.FaceShieldAdsAttributes.Register();
 
             SubscribeToEvents();
 
@@ -49,7 +52,7 @@ namespace StanceOverhaul
             new ElbowIKPatch().Enable();
             new PropSoundPatch().Enable();
             new PreRecoilPosePatch().Enable();
-            new PostRecoilPosePatch().Enable();
+            new PostRecoilPosePatch().Enable();            new AfterRecoilOffsetPatch().Enable();
             new UpdateCurrentScopeRotationPatch().Enable();
 
             //State & Stats

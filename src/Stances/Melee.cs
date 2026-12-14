@@ -76,7 +76,7 @@ namespace StanceOverhaul.Stances
             public PatrolStance(StanceController stanceController)
             {
                 _stanceController = stanceController;
-                _pwa = PlayerStateInstance.Player.ProceduralWeaponAnimation;
+                _pwa = PlayerStateInstance.PWA;
             }
 
             public void StanceUpdate()
