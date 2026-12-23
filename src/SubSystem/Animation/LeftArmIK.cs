@@ -1,0 +1,181 @@
+using EFT;
+using HarmonyLib;
+using RootMotion.FinalIK;
+using StanceOverhaul.SubSystem.Aiming;
+using UnityEngine;
+
+namespace StanceOverhaul.SubSystem.Animator
+{
+    /// <summary>
+    /// The local player's left arm, run between vanilla's AdjustElbows and the arm solve (IkApply).
+    /// Picks which way the elbow bends, and measures the arm's reach for WeaponOffsetAnimator's reach pull.
+    /// </summary>
+    internal class LeftArmIK
+    {
+        // A goal crossing the arm line flips the elbow to the other side in one frame. The swing limit turns that into a sweep around the arm.
+        private const float MaxElbowSwingSpeed = 540f; // deg/s
+        // a direction across the arm shorter than this (squared) is treated as having no direction
+        private const float MinBendSqr = 1e-6f;
+        private const float MinArmLength = 0.01f; // metres
+
+        private static readonly AccessTools.FieldRef<Player, LimbIK[]> _limbsRef = AccessTools.FieldRefAccess<Player, LimbIK[]>("_limbs");
+
+        private readonly WeaponOffsetAnimator _weaponOffsetAnimator;
+
+        private Vector3 _lastBendDirLocal; // torso space, so turning doesn't count as swinging
+        private int _lastBendFrame = -10;
+
+        public LeftArmIK(WeaponOffsetAnimator weaponOffsetAnimator)
+        {
+            _weaponOffsetAnimator = weaponOffsetAnimator;
+        }
+
+        public void Apply(Player player, float curveWeight)
+        {
+            MovementContext movement = player.MovementContext;
+            if (movement.IsInMountedState || movement.StationaryWeapon != null)
+                return;
+
+            IKSolverLimb solver = _limbsRef(player)[0].solver;
+            Vector3 shoulderPos = solver.bone1.transform.position;
+            Vector3 handPos = solver.IKPosition;
+
+            Vector3 arm = handPos - shoulderPos;
+            if (arm.sqrMagnitude < 0.0001f) return;
+            arm.Normalize();
+
+            ReportReach(player, solver, shoulderPos, handPos);
+            SetBendGoal(player, solver, curveWeight, shoulderPos, handPos, arm);
+        }
+
+        // Only the bend goal's direction across the arm matters to the solver, so everything here is a direction around the arm.
+        private void SetBendGoal(Player player, IKSolverLimb solver, float curveWeight, Vector3 shoulderPos, Vector3 handPos, Vector3 arm)
+        {
+            Transform torso = player.ProceduralWeaponAnimation.HandsContainer.TrackingTransform;
+            Vector3 stanceBend = Vector3.ProjectOnPlane(GetStanceElbowDirection(torso), arm);
+
+            float elbowCurve = Mathf.Clamp01(curveWeight * player.GetCurveValue(PlayerAnimator.ELBOW_LEFT_WEIGHT));
+            float vanillaWeight = GetVanillaWeight(player, elbowCurve);
+            bool hasRecentBend = _lastBendFrame >= Time.frameCount - 1;
+
+            // vanilla's direction is only needed to blend toward, to stand in for an undefined stance one, or to restart the swing limit from
+            Vector3 vanillaBend = vanillaWeight > 0f || IsUndefined(stanceBend) || !hasRecentBend
+                ? Vector3.ProjectOnPlane(GetVanillaGoal(solver, handPos, elbowCurve) - shoulderPos, arm)
+                : Vector3.zero;
+
+            Vector3 bendDir = BlendAroundArm(stanceBend, vanillaBend, arm, vanillaWeight);
+            bendDir = LimitSwing(bendDir, vanillaBend, arm, torso, hasRecentBend);
+
+            if (IsUndefined(bendDir))
+                return; // vanilla goal stays, same as the solver keeping its last bend
+
+            solver.bendGoal.position = shoulderPos + bendDir;
+        }
+
+        // Down and out to the left, with a small -forward term. TrackingTransform stands in for a chest bone.
+        private static Vector3 GetStanceElbowDirection(Transform torso)
+        {
+            return (torso.up * -0.6f + (-torso.right) * 0.5f + torso.forward * -0.25f).normalized;
+        }
+
+        // How much vanilla's elbow goal is used instead of the stance one: during blind fire (a body animation), when the
+        // Elbow_Left curve says the body animation owns the elbow, and during reloads and manipulations, when the clip's
+        // elbow marker on the weapon rig is used, with the stance rotation taken off it (GetVanillaGoal)
+        private float GetVanillaWeight(Player player, float elbowCurve)
+        {
+            float blindFire = Mathf.Abs(player.ProceduralWeaponAnimation.BlindfireBlender.Value);
+            return Mathf.Max(Mathf.Max(blindFire, elbowCurve), _weaponOffsetAnimator.ElbowHandoffWeight);
+        }
+
+        // The clip's elbow marker is on the weapon rig, so the stance rotation swings it round with the gun.
+        // Undo that around the hand, so it sits where the clip put it relative to the body.
+        // A goal from the body animation (Elbow_Left curve) isn't on the rig, so it's left as is.
+        private static Vector3 GetVanillaGoal(IKSolverLimb solver, Vector3 handPos, float elbowCurve)
+        {
+            Vector3 goal = solver.bendGoal.position;
+            if (elbowCurve >= 1f || !StanceFreePoseCapture.TryGetStanceRotationDelta(out Quaternion stanceUndo))
+                return goal;
+
+            Quaternion undo = Quaternion.Slerp(Quaternion.identity, stanceUndo, 1f - elbowCurve);
+            return handPos + undo * (goal - handPos);
+        }
+
+        // Blending by angle around the arm keeps the handoff even, a position lerp would favour whichever goal is further from the shoulder
+        private static Vector3 BlendAroundArm(Vector3 stanceBend, Vector3 vanillaBend, Vector3 arm, float vanillaWeight)
+        {
+            if (IsUndefined(vanillaBend)) return stanceBend.normalized;
+            if (IsUndefined(stanceBend)) return vanillaBend.normalized;
+
+            return SwingAroundArm(stanceBend.normalized, arm, Vector3.SignedAngle(stanceBend, vanillaBend, arm) * vanillaWeight);
+        }
+
+        private Vector3 LimitSwing(Vector3 desired, Vector3 fallback, Vector3 arm, Transform torso, bool hasRecentBend)
+        {
+            // after a gap (mounting etc.) start from where vanilla had the elbow
+            Vector3 previous = hasRecentBend
+                ? Vector3.ProjectOnPlane(torso.TransformDirection(_lastBendDirLocal), arm)
+                : fallback;
+
+            Vector3 result;
+            if (IsUndefined(previous))
+            {
+                result = desired;
+            }
+            else if (IsUndefined(desired))
+            {
+                result = previous.normalized;
+            }
+            else
+            {
+                previous.Normalize();
+                float maxStep = MaxElbowSwingSpeed * Time.deltaTime;
+                result = SwingAroundArm(previous, arm, Mathf.Clamp(Vector3.SignedAngle(previous, desired, arm), -maxStep, maxStep));
+            }
+
+            if (!IsUndefined(result))
+            {
+                _lastBendDirLocal = torso.InverseTransformDirection(result);
+                _lastBendFrame = Time.frameCount;
+            }
+            return result;
+        }
+
+        // How much of the arm's full length the hand target needs. Feeds the gun's reach pull in WeaponOffsetAnimator
+        private void ReportReach(Player player, IKSolverLimb solver, Vector3 shoulderPos, Vector3 handPos)
+        {
+            // hand is on a door, compass etc., moving the gun won't bring it closer
+            if (player.LeftHandInteractionTarget != null && player.ThirdIkWeight.Value > 0f) return;
+            if (solver.IKPositionWeight <= 0f) return;
+
+            Transform root = player.ProceduralWeaponAnimation.HandsContainer.WeaponRootAnim;
+            if (root == null) return;
+            Transform parent = root.parent;
+            if (parent == null) return;
+
+            float armLength = Vector3.Distance(solver.bone1.transform.position, solver.bone2.transform.position)
+                + Vector3.Distance(solver.bone2.transform.position, solver.bone3.transform.position);
+            Vector3 toShoulder = shoulderPos - handPos;
+            float distance = toShoulder.magnitude;
+            if (armLength < MinArmLength || distance < 0.0001f) return;
+
+            // back along the view, and left across it on the horizontal, each capped separately by the pull. No up/down.
+            // Zero left axis when looking straight up or down, which leaves only the back pull
+            Vector3 back = -player.LookDirection;
+            Vector3 left = Vector3.Cross(player.LookDirection, Vector3.up).normalized;
+            float leftShare = Vector3.Dot(toShoulder / distance, left);
+
+            _weaponOffsetAnimator.ReportLeftArmReach(distance / armLength, armLength,
+                parent.InverseTransformVector(back), parent.InverseTransformVector(left), leftShare);
+        }
+
+        private static Vector3 SwingAroundArm(Vector3 direction, Vector3 arm, float degrees)
+        {
+            return Quaternion.AngleAxis(degrees, arm) * direction;
+        }
+
+        private static bool IsUndefined(Vector3 direction)
+        {
+            return direction.sqrMagnitude < MinBendSqr;
+        }
+    }
+}
