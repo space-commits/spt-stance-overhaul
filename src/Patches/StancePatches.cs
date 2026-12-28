@@ -15,14 +15,36 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using MultiFlare;
-using RootMotion.FinalIK;
 using static EFT.Player;
 using static StanceOverhaul.Plugin;
 using static RealismCommonLib.Plugin;
+using static StanceOverhaul.Patches.PatchChecks;
 using ReloadClass = EFT.Player.FirearmController.Idling;
 
 namespace StanceOverhaul.Patches
 {
+    internal static class PatchChecks
+    {
+        // the stance controller exists and has finished Awake
+        public static bool StanceReady => StanceControllerInstance != null && StanceControllerInstance.AwakeRan;
+
+        // null until the local player is known
+        public static Player? GetLocalPlayerFromLib()
+        {
+            return PlayerStateInstance != null ? PlayerStateInstance.Player : null;
+        }
+
+        public static ProceduralWeaponAnimation? GetLocalPWALib()
+        {
+            Player? player = GetLocalPlayerFromLib();
+            return player != null ? player.ProceduralWeaponAnimation : null;
+        }
+
+        public static bool IsLocalPlayer(Player? player) => player != null && player.IsYourPlayer;
+
+        public static bool LibPWARefMatches(ProceduralWeaponAnimation? pwa) => pwa != null && ReferenceEquals(pwa, GetLocalPWALib());
+    }
+
     // EFT scales the first person hands hierarchy by (1, 1, RibcageScaleCurrent) along the look axis, so a weapon rotated off
     // that axis (e.g. a stance) is drawn sheared and its barrel looks more angled than its real rotation. LaserBeam aims along
     // transform.rotation, which ignores that shear, so the laser leaves at an angle to the visible barrel. For the duration of
@@ -43,11 +65,13 @@ namespace StanceOverhaul.Patches
         {
             // null tells the postfix nothing was changed, so other players' lasers cost no transform work
             __state = null;
-            if (!_isYourPlayerRef(__instance) || PlayerStateInstance == null) return;
+            if (!_isYourPlayerRef(__instance)) return;
 
             // nothing is sheared unless the local player is in first person with a scale below 1
-            Player p = PlayerStateInstance.Player;
+            Player? p = GetLocalPlayerFromLib();
             if (p == null || !p.FirstPersonPointOfView || p.RibcageScaleCurrent >= 1f) return;
+            // bullets are only shear-corrected while this is set (it's cleared while aiming a magnified optic)
+            if (p.ProceduralWeaponAnimation == null || !p.ProceduralWeaponAnimation.ShotNeedsFovAdjustments) return;
 
             Transform t = __instance.transform;
             if (t.parent == null) return;
@@ -98,8 +122,7 @@ namespace StanceOverhaul.Patches
             }
             _saved.Clear();
 
-            if (PlayerStateInstance == null) return;
-            Player player = PlayerStateInstance.Player;
+            Player? player = GetLocalPlayerFromLib();
             if (player == null || !player.FirstPersonPointOfView || player.RibcageScaleCurrent >= 1f) return;
             if (!(player.HandsController is FirearmController fc) || fc.Firearms == null) return;
 
@@ -164,10 +187,11 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void PatchPostfix(SkillManager __instance, ref float __result)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
-            if (PlayerStateInstance == null || PlayerStateInstance.Player == null) return;
+            if (!StanceReady) return;
+            Player? player = GetLocalPlayerFromLib();
+            if (player == null) return;
 
-            if (ReferenceEquals(__instance, PlayerStateInstance.Player.Skills) &&
+            if (ReferenceEquals(__instance, player.Skills) &&
                 StanceControllerInstance.CurrentStanceType == EStanceType.PatrolStance)
             {
                 __result += PluginConfig.PatrolSearchSpeedBonus.Value;
@@ -188,7 +212,8 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static void PatchPrefix(MovementContext __instance)
         {
-            if (PlayerStateInstance?.Player == null || __instance != PlayerStateInstance.Player.MovementContext) return;
+            Player? player = GetLocalPlayerFromLib();
+            if (player == null || __instance != player.MovementContext) return;
             StanceEvents.RaiseOnHandsInteraction();
         }
     }
@@ -206,7 +231,8 @@ namespace StanceOverhaul.Patches
         private static void PatchPrefix(MovementContext __instance, EInteraction interaction)
         {
             if (interaction == EInteraction.None) return;
-            if (PlayerStateInstance?.Player == null || __instance != PlayerStateInstance.Player.MovementContext) return;
+            Player? player = GetLocalPlayerFromLib();
+            if (player == null || __instance != player.MovementContext) return;
             StanceEvents.RaiseOnHandsInteraction();
         }
     }
@@ -223,7 +249,8 @@ namespace StanceOverhaul.Patches
         private static bool PatchPrefix(Stamina __instance, Physical.Consumption consumption, ref Action? __result)
         {
             if (!PluginConfig.EnableStanceStamChanges.Value) return true;
-            if (PlayerStateInstance?.Player == null || __instance != PlayerStateInstance.Player.Physical?.Stamina) return true;
+            Player? player = GetLocalPlayerFromLib();
+            if (player == null || __instance != player.Physical?.Stamina) return true;
             if (consumption == null || consumption.ConsumptionType != Physical.EConsumptionType.Aim) return true;
 
             // vanilla combines this into the consumption's stop action, and combining null is a no-op
@@ -242,10 +269,10 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static bool PatchPrefix(FirearmController __instance)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return true;
+            if (!StanceReady) return true;
             if (StanceControllerInstance.CurrentStanceType != EStanceType.PatrolStance) return true;
 
-            Player? player = PlayerStateInstance?.Player;
+            Player? player = GetLocalPlayerFromLib();
             if (player == null || !ReferenceEquals(player.HandsController, __instance)) return true;
 
             __instance.SetWeaponOverlapValue(0f);
@@ -274,7 +301,7 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static void PatchPrefix(ProceduralWeaponAnimation pwa, ref float dt)
         {
-            if (PlayerStateInstance?.PWA != pwa) return;
+            if (!LibPWARefMatches(pwa)) return;
 
             dt = FrameRateIndependentDeltaTime(CameraLerpRate(pwa), Time.deltaTime);
         }
@@ -319,10 +346,10 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static void Postfix(Player __instance)
+        private static void Prefix(Player __instance)
         {
 
-            if (!__instance.IsYourPlayer) return;
+            if (!StanceReady || !IsLocalPlayer(__instance)) return;
 
             StanceControllerInstance.RunAfterEFTTransformsSet(__instance.ProceduralWeaponAnimation, Time.deltaTime);
 
@@ -344,64 +371,23 @@ namespace StanceOverhaul.Patches
         }
     }
 
+    // Left elbow bend and arm reach, see LeftArmIK
     public class ElbowIKPatch : ModulePatch
     {
-        private static FieldInfo _iKArrayField;
-        private static FieldInfo _iKPosField;
-        private static FieldInfo _iKRotField;
-
-        private static Vector3 _handPosTarget;
-        private static Quaternion _handRotTarget;
-
         protected override MethodBase GetTargetMethod()
         {
-            _iKArrayField = AccessTools.Field(typeof(Player), "_limbs");
-            _iKPosField = AccessTools.Field(typeof(Player), "_ikPosition");
-            _iKRotField = AccessTools.Field(typeof(Player), "_ikRotation");
             return AccessTools.Method(typeof(Player), nameof(Player.AdjustElbows));
         }
 
         [PatchPostfix]
         private static void Postfix(Player __instance, float curveWeight)
         {
-            // bool cancelForPistol = WeaponStateInstance.TreatAsPistol && ReloadStateInstance.IsInReloadOpertation;
-            // bool cancelForRifle = !WeaponStateInstance.TreatAsPistol && ReloadStateInstance.IsInReloadOpertation;
+            if (!StanceReady || !IsLocalPlayer(__instance)) return;
 
-            if (PlayerStateInstance.IsMounting || PlayerStateInstance.IsUsingStationaryWeapon)
-                return;
-
-            LimbIK[] limbs = (LimbIK[])_iKArrayField.GetValue(__instance);
-
-            var solver = limbs[0].solver; // IKSolverLimb
-            Transform shoulder = solver.bone1.transform;
-            Vector3 shoulderPos = shoulder.position;
-            Vector3 targetPos = solver.IKPosition;
-
-            Vector3 toTarget = targetPos - shoulderPos;
-            if (toTarget.sqrMagnitude < 0.0001f) return;
-            toTarget.Normalize();
-
-            // Reference frame for "natural" elbow direction. Chest/spine bone is better
-            // than root if the upper body can lean/twist independently of the hips.
-            Transform torso = __instance.ProceduralWeaponAnimation.HandsContainer.TrackingTransform; // swap for a spine/chest bone if you have one
-
-            // Elbow points down, outward (left, for the left arm), slightly forward.
-            Vector3 elbowDir = (torso.up * -0.6f + (-torso.right) * 0.5f + torso.forward * -0.25f).normalized; // -0.8f + (-torso.right) * 1f + torso.forward * -0.25f
-
-            // Seems to make it worse, noticed with Scope Handjob mod.
-            // Guard against collinearity with the target direction (the degenerate case above)
-            // if (Mathf.Abs(Vector3.Dot(elbowDir, toTarget)) > 0.9f) // 0.1f
-            //     elbowDir = Vector3.Slerp(elbowDir, torso.forward, 0.5f).normalized; //  0f
-
-            // Hand the elbow back to vanilla when an animation owns it. blind fire is a body animation
-            // and Elbow_Left is vanilla's own "animated elbow" weight.
-            float vanillaWeight = Mathf.Max(
-                Mathf.Abs(__instance.ProceduralWeaponAnimation.BlindfireBlender.Value),
-                curveWeight * __instance.GetCurveValue(PlayerAnimator.ELBOW_LEFT_WEIGHT));
-
-            solver.bendGoal.position = Vector3.Lerp(shoulderPos + elbowDir, solver.bendGoal.position, vanillaWeight); // direction matters, magnitude doesn't
+            StanceControllerInstance.LeftArmIK.Apply(__instance, curveWeight);
         }
     }
+
     public class PropSoundPatch : ModulePatch
     {
         private static FieldInfo _playerBridgeField;
@@ -414,7 +400,11 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static bool Prefix(BaseSoundPlayer __instance, BaseSoundPlayer.SoundElement soundElement)
         {
+            if (!StanceReady) return true;
+
             BaseSoundPlayer.IObserverToPlayerBridge player = (BaseSoundPlayer.IObserverToPlayerBridge)_playerBridgeField.GetValue(__instance);
+            if (player?.iPlayer == null) return true;
+
             var clipMathces = soundElement == player.PropIn || soundElement == player.PropOut;
             if (player.iPlayer.IsYourPlayer && StanceControllerInstance.BlockLeftHandSFX && clipMathces)
             {
@@ -676,7 +666,7 @@ namespace StanceOverhaul.Patches
         private static bool PatchPrefix(FirearmController __instance)
         {
             Player player = (Player)_playerField.GetValue(__instance);
-            if (!player.IsYourPlayer || GearStateInstance == null)
+            if (!StanceReady || !IsLocalPlayer(player) || GearStateInstance == null)
                 return true;
 
             Reset();
@@ -717,7 +707,7 @@ namespace StanceOverhaul.Patches
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
             if (firearmController == null) return;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player == null || !player.IsYourPlayer) return;
+            if (!StanceReady || !IsLocalPlayer(player)) return;
 
             StanceControllerInstance.PwaOriginalAimSpeed = ____aimingSpeed;
         }
@@ -733,9 +723,11 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static void PatchPrefix(Spring __instance, float dt, int nFixedFrames)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+            if (!StanceReady) return;
+            ProceduralWeaponAnimation? pwa = GetLocalPWALib();
+            if (pwa == null) return;
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsPosition)
+            if (__instance == pwa.HandsContainer.HandsPosition)
             {
                 StanceControllerInstance.StancePositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetPositionSpring.FixedUpdate(dt, nFixedFrames);
@@ -743,13 +735,13 @@ namespace StanceOverhaul.Patches
             }
 
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsRotation)
+            if (__instance == pwa.HandsContainer.HandsRotation)
             {
                 StanceControllerInstance.StanceRotationSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetRotationSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
                 // EFT steps SwaySpring right after HandsRotation in the same tick
-                StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(PlayerStateInstance.PWA);
+                StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(pwa);
             }
         }
     }
@@ -764,9 +756,11 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void PatchPostfix(Spring __instance)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+            if (!StanceReady) return;
+            ProceduralWeaponAnimation? pwa = GetLocalPWALib();
+            if (pwa == null) return;
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsPosition)
+            if (__instance == pwa.HandsContainer.HandsPosition)
             {
                 StanceControllerInstance.StancePositionSpring.Reset();
                 StanceControllerInstance.OffsetPositionSpring.Reset();
@@ -774,7 +768,7 @@ namespace StanceOverhaul.Patches
             }
 
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsRotation)
+            if (__instance == pwa.HandsContainer.HandsRotation)
             {
                 StanceControllerInstance.StanceRotationSpring.Reset();
                 StanceControllerInstance.OffsetRotationSpring.Reset();
@@ -793,15 +787,17 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void Postfix(Spring __instance, ref Vector3 __result)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+            if (!StanceReady) return;
+            ProceduralWeaponAnimation? pwa = GetLocalPWALib();
+            if (pwa == null) return;
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsPosition)
+            if (__instance == pwa.HandsContainer.HandsPosition)
             {
                 // base offset is applied directly (no spring), stances and detail offsets through their springs
                 __result += StanceControllerInstance.AppliedBaseOffsetPosition + StanceControllerInstance.StanceAndOffsetPosition;
             }
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsRotation)
+            if (__instance == pwa.HandsContainer.HandsRotation)
             {
                 __result += StanceControllerInstance.StanceRotationSpring.Get() + StanceControllerInstance.OffsetRotationSpring.Get();
             }
@@ -818,15 +814,17 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void Postfix(Spring __instance, ref Vector3 __result)
         {
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+            if (!StanceReady) return;
+            ProceduralWeaponAnimation? pwa = GetLocalPWALib();
+            if (pwa == null) return;
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsPosition)
+            if (__instance == pwa.HandsContainer.HandsPosition)
             {
                 // read by LerpCamera to scale the camera's z lerp while aiming. Includes the base as it did when the base was in the stance spring
                 __result += StanceControllerInstance.StancePositionSpring.GetRelative() + StanceControllerInstance.OffsetPositionSpring.GetRelative();
             }
 
-            if (__instance == PlayerStateInstance.PWA.HandsContainer.HandsRotation)
+            if (__instance == pwa.HandsContainer.HandsRotation)
             {
                 __result += StanceControllerInstance.StanceRotationSpring.GetRelative() + StanceControllerInstance.OffsetRotationSpring.GetRelative();
             }
@@ -845,7 +843,7 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void PatchPostfix(ProceduralWeaponAnimation __instance)
         {
-            if (PlayerStateInstance.PWA == __instance)
+            if (StanceReady && LibPWARefMatches(__instance))
             {
                 // base offset is not in the spring, SpringGetPatch adds it directly
                 StanceControllerInstance.StancePositionSpring.Zero = StanceControllerInstance.StancePosition;
@@ -883,7 +881,7 @@ namespace StanceOverhaul.Patches
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
             if (firearmController == null) return;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player != null && player.IsYourPlayer && __instance.HandsContainer.WeaponRootAnim)
+            if (StanceReady && IsLocalPlayer(player) && __instance.HandsContainer.WeaponRootAnim)
             {
                 // with or without alt aim, z is always EFT's own aiming target
                 RemoveStanceFromAimDepth(__instance);
@@ -922,8 +920,6 @@ namespace StanceOverhaul.Patches
         private static void RemoveStanceFromAimDepth(ProceduralWeaponAnimation pwa)
         {
             if (!pwa.IsAiming || pwa._currentAimingPlane == null || pwa.ScopeAimTransforms.Count == 0 || !Mathf.Approximately(pwa.BlindfireBlender.Value, 0f))
-                return;
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan)
                 return;
 
             Transform root = pwa.HandsContainer.WeaponRootAnim;
@@ -966,8 +962,7 @@ namespace StanceOverhaul.Patches
         private static void PatchPrefix(ProceduralWeaponAnimation __instance, Vector3 worldPivot, ref Vector3 rotation,
             Quaternion ____local, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
         {
-            if (PlayerStateInstance?.PWA != __instance) return;
-            if (StanceControllerInstance == null || !StanceControllerInstance.AwakeRan) return;
+            if (!StanceReady || !LibPWARefMatches(__instance)) return;
 
             // EFT switches part of the sway on ADS in/out in a single frame, which snaps the gun under alt aim. This eases it,
             // see StanceAimSystem.GetSwayDisplacementCorrection. rotation is the full hands rotation EFT is about to apply (sway included).
@@ -985,7 +980,7 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void PatchPostfix(ProceduralWeaponAnimation __instance, Vector3 ____temporaryPosition, Quaternion ____temporaryRotation)
         {
-            if (PlayerStateInstance?.PWA != __instance) return;
+            if (!LibPWARefMatches(__instance)) return;
             RecoilPoseCapture.CapturePreRecoil(__instance.HandsContainer.WeaponRootAnim.parent, ____temporaryPosition, ____temporaryRotation);
             StanceFreePoseCapture.CaptureActual(____temporaryPosition, ____temporaryRotation);
         }
@@ -1003,9 +998,10 @@ namespace StanceOverhaul.Patches
         [PatchPrefix]
         private static void PatchPrefix(ProceduralWeaponAnimation __instance, ref Vector3 ____temporaryPosition, ref Quaternion ____temporaryRotation)
         {
-            if (PlayerStateInstance?.PWA != __instance) return;
+            if (!LibPWARefMatches(__instance)) return;
 
-            if (StanceControllerInstance != null && StanceControllerInstance.AwakeRan)
+            // the recoil capture below runs without the stance controller too
+            if (StanceReady)
                 StanceControllerInstance.AdsAnimatorInstance.ApplyAdsKickToPose(__instance, ref ____temporaryPosition, ref ____temporaryRotation);
 
             RecoilPoseCapture.CapturePostRecoil(__instance.HandsContainer.WeaponRootAnim.parent, ____temporaryPosition, ____temporaryRotation);
@@ -1028,7 +1024,8 @@ namespace StanceOverhaul.Patches
                 return;
 
             // shared with bots
-            if (!ReferenceEquals(__instance, PlayerStateInstance?.PWA?.Shootingg?.CurrentRecoilEffect?.HandRotationRecoilEffect))
+            ProceduralWeaponAnimation? pwa = GetLocalPWALib();
+            if (pwa == null || !ReferenceEquals(__instance, pwa.Shootingg?.CurrentRecoilEffect?.HandRotationRecoilEffect))
                 return;
 
             __instance._afterRecoilDefaultPosition = Vector2.zero;
@@ -1056,18 +1053,17 @@ namespace StanceOverhaul.Patches
         [PatchPostfix]
         private static void PatchPostfix(ProceduralWeaponAnimation __instance)
         {
-            if (!PluginConfig.EnableAltAim.Value || !IsYourPlayer(__instance)) return;
+            if (!PluginConfig.EnableAltAim.Value || !IsOwnedByLocalPlayer(__instance)) return;
             _targetScopeRotation(__instance) = Quaternion.identity;
         }
 
         // the sight scan can run while a weapon is being set up, before either source is guaranteed, so either one is enough
-        private static bool IsYourPlayer(ProceduralWeaponAnimation pwa)
+        private static bool IsOwnedByLocalPlayer(ProceduralWeaponAnimation pwa)
         {
-            if (PlayerStateInstance != null && PlayerStateInstance.PWA == pwa) return true;
+            if (LibPWARefMatches(pwa)) return true;
             FirearmController firearmController = (FirearmController)_fcField.GetValue(pwa);
             if (firearmController == null) return false;
-            Player player = (Player)_playerField.GetValue(firearmController);
-            return player != null && player.IsYourPlayer;
+            return IsLocalPlayer((Player)_playerField.GetValue(firearmController));
         }
     }
 
@@ -1088,9 +1084,9 @@ namespace StanceOverhaul.Patches
         private static bool PatchPrefix(ProceduralWeaponAnimation __instance, ref bool __result)
         {
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
-            if (firearmController == null) return false;
+            if (firearmController == null) return true;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player != null && player.IsYourPlayer)
+            if (IsLocalPlayer(player))
             {
                 /*   if (StanceControllerInstance.IsMounting && WeaponStateInstance.BipodIsDeployed && StanceControllerInstance.BracingDirection == EBracingDirection.Top)
                    {
@@ -1547,7 +1543,7 @@ namespace StanceOverhaul.Patches
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
             if (firearmController == null) return;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player != null && player.IsYourPlayer && player.MovementContext.CurrentState.Name != EPlayerState.Stationary)
+            if (IsLocalPlayer(player) && player.MovementContext.CurrentState.Name != EPlayerState.Stationary)
             {
                 /*          if (PluginConfig.OverrideCollision.Value && FOVFixEnabled) CollisionOverride(__instance, firearmController);
                           else if (PluginConfig.OverrideCollision.Value) ModifyBSGCollisions(__instance, firearmController);
@@ -1566,16 +1562,13 @@ namespace StanceOverhaul.Patches
         }
 
         [PatchPrefix]
-        private static bool Prefix(FirearmsAnimator __instance, Weapon.EFireMode fireMode, bool skipAnimation = false)
+        private static void Prefix(FirearmsAnimator __instance, ref bool skipAnimation)
         {
-            __instance.ResetLeftHand();
-            skipAnimation = StanceControllerInstance.IsDoingTacSprint ? true : skipAnimation;
-            AnimationControllerParametersTable.SetFireMode(__instance.Animator, (float)fireMode);
-            if (!skipAnimation)
-            {
-                AnimationControllerParametersTable.TriggerFiremodeSwitch(__instance.Animator);
-            }
-            return false;
+            if (!StanceReady) return;
+            if (!(GetLocalPlayerFromLib()?.HandsController is FirearmController fc) || fc.FirearmsAnimator != __instance) return;
+
+            if (StanceControllerInstance.IsDoingTacSprint)
+                skipAnimation = true;
         }
     }
 
@@ -1593,7 +1586,7 @@ namespace StanceOverhaul.Patches
         private static void PatchPostfix(Player __instance, StationaryWeaponPacket.EStationaryCommand command)
         {
             // Also called for Leave and the leave cleanup, only Occupy sets MovementContext.StationaryWeapon
-            if (__instance.IsYourPlayer && command == StationaryWeaponPacket.EStationaryCommand.Occupy)
+            if (IsLocalPlayer(__instance) && command == StationaryWeaponPacket.EStationaryCommand.Occupy)
             {
                 StanceEvents.RaiseOnStationaryWeaponOperated();
             }
@@ -1907,7 +1900,7 @@ namespace StanceOverhaul.Patches
         {
             Player player = (Player)playerField.GetValue(__instance);
             float length = (float)weapLn.GetValue(__instance);
-            if (player.IsYourPlayer)
+            if (IsLocalPlayer(player))
             {
                 StanceControllerInstance.BaseWeaponLength = length;
                 //StanceControllerInstance.StanceModifiedWeaponLength = length < 0.92f ? length * 0.95f : length * 1.05f; //length >= 0.92f ? length * 1.12f : length
@@ -1995,7 +1988,7 @@ namespace StanceOverhaul.Patches
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
             if (firearmController == null) return;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player != null && player.MovementContext.CurrentState.Name != EPlayerState.Stationary && player.IsYourPlayer)
+            if (IsLocalPlayer(player) && player.MovementContext.CurrentState.Name != EPlayerState.Stationary)
             {
                 ____shouldMoveWeaponCloser = false;
             }
@@ -2022,7 +2015,7 @@ namespace StanceOverhaul.Patches
             FirearmController firearmController = (FirearmController)_fcField.GetValue(__instance);
             if (firearmController == null) return;
             Player player = (Player)_playerField.GetValue(firearmController);
-            if (player != null && player.MovementContext.CurrentState.Name != EPlayerState.Stationary && player.IsYourPlayer)
+            if (IsLocalPlayer(player) && player.MovementContext.CurrentState.Name != EPlayerState.Stationary)
             {
                 StanceEvents.RaiseOnTransformsInit(firearmController);
             }

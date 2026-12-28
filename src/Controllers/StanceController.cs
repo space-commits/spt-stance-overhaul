@@ -267,7 +267,7 @@ namespace StanceOverhaul.Controllers
         {
             get
             {
-                return StancePositionSpring.Get() + OffsetPositionSpring.Get();
+                return StancePositionSpring.Get() + OffsetPositionSpring.Get() + _weaponOffsetAnimator.ReachPullPosition;
             }
         }
 
@@ -319,6 +319,8 @@ namespace StanceOverhaul.Controllers
         private WeaponOffsetAnimator _weaponOffsetAnimator;
         private LeftHandAnimaor _leftHandAnimator;
         private AdsAnimator _adsAnimator;
+
+        internal LeftArmIK LeftArmIK { get; private set; }
 
         public InterpolatedSpring StancePositionSpring { get; private set; }
         public InterpolatedSpring StanceRotationSpring { get; private set; }
@@ -456,6 +458,8 @@ namespace StanceOverhaul.Controllers
 
             _weaponOffsetAnimator =
                 InitStateController(() => new WeaponOffsetAnimator());
+
+            LeftArmIK = new LeftArmIK(_weaponOffsetAnimator);
 
             _leftHandAnimator =
                InitStateController(() => new LeftHandAnimaor());

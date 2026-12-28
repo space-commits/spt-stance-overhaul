@@ -53,17 +53,30 @@ namespace StanceOverhaul.SubSystem.Aiming
         // False when this frame's ApplyComplexRotation didn't run (stale capture)
         public static bool TryGetStanceFreePose(Transform root, out Vector3 position, out Quaternion rotation)
         {
-            int frame = Time.frameCount;
-            if (_freeFrame != frame || _actualFrame != frame)
+            if (!TryGetStanceRotationDelta(out Quaternion delta))
             {
                 position = root.position;
                 rotation = root.rotation;
                 return false;
             }
 
-            Quaternion delta = _freeRotation * Quaternion.Inverse(_actualRotation);
             position = _freePosition + delta * (root.position - _actualPosition);
             rotation = delta * root.rotation;
+            return true;
+        }
+
+        // world rotation that takes the root from its actual rotation to its stance-free one, i.e. undoes the stance rotation.
+        // False when this frame's ApplyComplexRotation didn't run (stale capture)
+        public static bool TryGetStanceRotationDelta(out Quaternion delta)
+        {
+            int frame = Time.frameCount;
+            if (_freeFrame != frame || _actualFrame != frame)
+            {
+                delta = Quaternion.identity;
+                return false;
+            }
+
+            delta = _freeRotation * Quaternion.Inverse(_actualRotation);
             return true;
         }
     }

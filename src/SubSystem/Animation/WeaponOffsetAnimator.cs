@@ -79,6 +79,54 @@ namespace StanceOverhaul.SubSystem.Animator
         // 1 while the reload animation is visibly playing, falls to 0 as the hands get back to their idle pose
         private float _reloadWeight;
 
+        // _reloadWeight can jump when the latch starts or clears, the elbow handoff needs to fade
+        private const float ElbowHandoffEaseSpeed = 16f;
+
+        /// <summary>
+        /// Eased _reloadWeight. How much the clip's own elbow marker drives the left elbow instead of the stance elbow.
+        /// </summary>
+        public float ElbowHandoffWeight { get; private set; }
+
+        // The left hand target rides on the gun, so when a pose or clip puts it near the arm's full reach the gun is pulled back,
+        // and during reloads to the left, instead. The elbow snaps straight over the last few cm before full reach.
+        // Stance poses get a later threshold and a smaller pull, so only far-forward grips are moved and normal stance
+        // animations are left alone. Reloads blend over to their own threshold and caps by the reload weight.
+        private const float StanceReachComfort = 0.9f; // fraction of the arm's full length
+        private const float ReachComfort = 0.81f; // during reloads, fraction of the arm's full length
+        private const float MaxStanceReachPullBack = 0.03f; // metres
+        private const float MaxReachPullBack = 0.06f; // during reloads, metres
+        private const float MaxReachPullLeft = 0.03f; // during reloads, metres
+        private const float ReachPullSpeed = 0.25f; // top speed, metres per second, each direction
+        private const float ReachPullSmoothTime = 0.2f; // seconds, eases the pull in and out instead of starting and stopping dead
+        private float _reachPullBack; // metres
+        private float _reachPullLeft; // metres
+        private float _reachPullBackVelocity;
+        private float _reachPullLeftVelocity;
+        private float _reachRatio;
+        private float _armLength;
+        // weapon root parent space, each 1 m of world movement: backward along the view, and left across it
+        private Vector3 _reachBackAxis;
+        private Vector3 _reachLeftAxis;
+        private float _reachLeftShare; // how much moving the gun left shortens the arm, per metre
+        private int _reachReportFrame = -10;
+        // the report comes from the previous frame's arm solve, older than this and the arm isn't being handled
+        private const int ReachReportMaxAge = 2; // frames
+
+        /// <summary>
+        /// Pulls the gun back and left when the left arm runs out of reach. Weapon root parent space.
+        /// </summary>
+        public Vector3 ReachPullPosition { get; private set; } = Vector3.zero;
+
+        public void ReportLeftArmReach(float ratio, float armLength, Vector3 backAxis, Vector3 leftAxis, float leftShare)
+        {
+            _reachRatio = ratio;
+            _armLength = armLength;
+            _reachBackAxis = backAxis;
+            _reachLeftAxis = leftAxis;
+            _reachLeftShare = leftShare;
+            _reachReportFrame = Time.frameCount;
+        }
+
         // Clips can hold a settled pose for their last 0.1-0.3 s before the animator state ends, so the pose decides the visual end:
         // each hand IK marker's distance to its grip marker, and the weapon bone's rotation in WeaponRootAnim, against the idle pose.
         // Same 10 cm range vanilla IkProcess uses for GripWeight.
@@ -92,6 +140,13 @@ namespace StanceOverhaul.SubSystem.Animator
         private float _idleLeftDist;
         private float _idleRightDist;
         private Quaternion _idleWeaponRot;
+
+        // The clip's own roll of the gun from its idle pose, degrees, signed like the y of the rotation offsets.
+        // Chamber check, malfunction and rechamber clips that roll the gun themselves would stack with the offset's roll,
+        // so there the offset only tops the clip's roll up to the offset's own amount, and turns back past that.
+        private float _clipRoll;
+        private const float RollLimitScale = 1f; // total roll the offset tops up to, as a share of its own amount
+        private const float RollReverse = 0.5f; // how far past 0 it may reverse to hold the total, as a share of its own amount
 
         // Player._markers (animated weapon_L/R_IK_marker) and Player._gripReferences (weapon_L/R_hand_marker)
         private static AccessTools.FieldRef<Player, Transform[]>? _markersRef;
@@ -142,81 +197,23 @@ namespace StanceOverhaul.SubSystem.Animator
             }
         }
 
-        private bool RotateHighReadyReload
-        {
-            get
-            {
-                return
-                    _latchedReloadType == EStanceReloadType.Magazine ||
-                    _latchedReloadType == EStanceReloadType.QuickReload ||
-                    _latchedReloadType == EStanceReloadType.RemoveMagazine ||
-                    _latchedReloadType == EStanceReloadType.InsertMagazine ||
-                    (_latchedReloadType == EStanceReloadType.CheckAmmo) ||
-                    _latchedReloadType == EStanceReloadType.Tube;
-            }
-        }
+        // magazine, ammo check and tube reloads
+        private bool IsReloadAction =>
+            _latchedReloadType == EStanceReloadType.Magazine ||
+            _latchedReloadType == EStanceReloadType.QuickReload ||
+            _latchedReloadType == EStanceReloadType.RemoveMagazine ||
+            _latchedReloadType == EStanceReloadType.InsertMagazine ||
+            _latchedReloadType == EStanceReloadType.CheckAmmo ||
+            _latchedReloadType == EStanceReloadType.Tube;
 
-        private bool RotateHighReadyManip
-        {
-            get
-            {
-                return
-                    !WeaponStateInstance.IsShotgun &&
-                    (_latchedReloadType == EStanceReloadType.CheckChamber) ||
-                    (_latchedReloadType == EStanceReloadType.Rechamber) ||
-                    (_latchedReloadType == EStanceReloadType.ClearMalfunction);
-            }
-        }
+        private bool IsManipulation =>
+            _latchedReloadType == EStanceReloadType.CheckChamber ||
+            _latchedReloadType == EStanceReloadType.Rechamber ||
+            _latchedReloadType == EStanceReloadType.ClearMalfunction;
 
-        private bool RotateActiveAimReload
-        {
-            get
-            {
-                return
-                    _latchedReloadType == EStanceReloadType.Magazine ||
-                    _latchedReloadType == EStanceReloadType.QuickReload ||
-                    _latchedReloadType == EStanceReloadType.RemoveMagazine ||
-                    _latchedReloadType == EStanceReloadType.InsertMagazine ||
-                    (_latchedReloadType == EStanceReloadType.CheckAmmo) ||
-                    _latchedReloadType == EStanceReloadType.Tube;
-            }
-        }
-
-        private bool RotateActiveAimManip
-        {
-            get
-            {
-                return
-                    (_latchedReloadType == EStanceReloadType.CheckChamber) ||
-                    (_latchedReloadType == EStanceReloadType.Rechamber) ||
-                    (_latchedReloadType == EStanceReloadType.ClearMalfunction);
-            }
-        }
-
-        private bool RotateLowReadyReload
-        {
-            get
-            {
-                return
-                    _latchedReloadType == EStanceReloadType.Magazine ||
-                    _latchedReloadType == EStanceReloadType.QuickReload ||
-                    _latchedReloadType == EStanceReloadType.RemoveMagazine ||
-                    _latchedReloadType == EStanceReloadType.InsertMagazine ||
-                    (_latchedReloadType == EStanceReloadType.CheckAmmo) ||
-                    _latchedReloadType == EStanceReloadType.Tube;
-            }
-        }
-
-        private bool RotateLowReadyManip
-        {
-            get
-            {
-                return
-                    (_latchedReloadType == EStanceReloadType.CheckChamber) ||
-                    (_latchedReloadType == EStanceReloadType.Rechamber) ||
-                    (_latchedReloadType == EStanceReloadType.ClearMalfunction);
-            }
-        }
+        // high ready leaves out shotgun chamber checks
+        private bool IsHighReadyManipulation =>
+            IsManipulation && !(_latchedReloadType == EStanceReloadType.CheckChamber && WeaponStateInstance.IsShotgun);
 
         private bool IsUsingCantedSight(bool checkifAiming)
         {
@@ -265,9 +262,43 @@ namespace StanceOverhaul.SubSystem.Animator
         public void RunOnUpdate(float deltaTime)
         {
             UpdateReloadLatch(deltaTime);
+            // eased toward 0 when switched off, so toggling it mid-reload doesn't snap the elbow
+            float handoffTarget = PluginConfig.UseAnimationElbow.Value ? _reloadWeight : 0f;
+            ElbowHandoffWeight = Mathf.Lerp(ElbowHandoffWeight, handoffTarget, 1f - Mathf.Exp(-ElbowHandoffEaseSpeed * deltaTime));
             UpdateSpringValues();
             UpdateBaseOffset(deltaTime);
+            UpdateReachPull(deltaTime);
             DoExtraPosAndRot(PlayerStateInstance.PWA, PlayerStateInstance.Player);
+        }
+
+        private void UpdateReachPull(float deltaTime)
+        {
+            // no report from LeftArmIK (mounting, left hand off the gun...) lets go
+            bool fresh = Time.frameCount - _reachReportFrame <= ReachReportMaxAge;
+            float backTarget = 0f;
+            float leftTarget = 0f;
+
+            if (fresh && DoOffsets)
+            {
+                // stance settings outside reloads, reload settings during them, blended so a reload's start and end don't snap
+                float comfort = Mathf.Lerp(StanceReachComfort, ReachComfort, _reloadWeight);
+                float maxBack = Mathf.Lerp(MaxStanceReachPullBack, MaxReachPullBack, _reloadWeight);
+                float maxLeft = MaxReachPullLeft * _reloadWeight;
+
+                // metres the hand is over the comfort length, negative with slack. The measured reach already includes the
+                // current pull, so adding what's still over gives the pull needed.
+                // Back takes the full excess. Left only takes its share, so it adds to back rather than doubling it.
+                // With slack, both let go by the full amount.
+                float excess = (_reachRatio - comfort) * _armLength;
+                float leftShare = excess > 0f ? Mathf.Max(_reachLeftShare, 0f) : 1f;
+
+                backTarget = Mathf.Clamp(_reachPullBack + excess, 0f, maxBack);
+                leftTarget = Mathf.Clamp(_reachPullLeft + excess * leftShare, 0f, maxLeft);
+            }
+
+            _reachPullBack = Mathf.SmoothDamp(_reachPullBack, backTarget, ref _reachPullBackVelocity, ReachPullSmoothTime, ReachPullSpeed, deltaTime);
+            _reachPullLeft = Mathf.SmoothDamp(_reachPullLeft, leftTarget, ref _reachPullLeftVelocity, ReachPullSmoothTime, ReachPullSpeed, deltaTime);
+            ReachPullPosition = _reachBackAxis * _reachPullBack + _reachLeftAxis * _reachPullLeft;
         }
 
         private void UpdateBaseOffset(float deltaTime)
@@ -307,6 +338,7 @@ namespace StanceOverhaul.SubSystem.Animator
             var fc = PlayerStateInstance.FirearmController;
             if (fc == null)
             {
+                _clipRoll = 0f;
                 _hasIdlePose = false;
                 ClearReloadLatch();
                 return;
@@ -314,6 +346,7 @@ namespace StanceOverhaul.SubSystem.Animator
 
             float stateWeight = GetHandsBusyWeight(fc.FirearmsAnimator, out int stateHash, out int nextHash, out bool nextIsIdle);
             bool hasPose = TryReadHandsPose(out float left, out float right, out Quaternion weaponRot);
+            _clipRoll = hasPose && _hasIdlePose ? GetRollAboutBore(weaponRot * Quaternion.Inverse(_idleWeaponRot)) : 0f;
 
             if (_latchedReloadType == EStanceReloadType.None)
             {
@@ -365,6 +398,29 @@ namespace StanceOverhaul.SubSystem.Animator
             }
 
             _reloadWeight = _handsStarted ? Mathf.Min(stateWeight, poseWeight) : 0f;
+        }
+
+        // Twist about the weapon root's y, the axis the rotation offsets' y rolls around
+        private static float GetRollAboutBore(Quaternion delta)
+        {
+            return Mathf.DeltaAngle(0f, 2f * Mathf.Atan2(delta.y, delta.w) * Mathf.Rad2Deg);
+        }
+
+        // Only manipulations. Magazine, ammo check and tube reload clips roll the gun their own way and the offset is meant to add to that
+        private bool CompensatesRoll =>
+            _latchedReloadType == EStanceReloadType.CheckChamber ||
+            _latchedReloadType == EStanceReloadType.ClearMalfunction ||
+            _latchedReloadType == EStanceReloadType.Rechamber;
+
+        // An offset roll with the clip's roll in the same direction taken off it
+        private float LimitOffsetRoll(float roll)
+        {
+            if (roll == 0f || !CompensatesRoll) return roll;
+
+            float sign = Mathf.Sign(roll);
+            float size = Mathf.Abs(roll);
+            float allowed = size * RollLimitScale - _clipRoll * sign;
+            return sign * Mathf.Clamp(allowed, -size * RollReverse, size);
         }
 
         // 0 with both hands at their idle grip distance and the weapon at its idle rotation, 1 once a hand is 10 cm further off or the weapon 15 deg
@@ -457,7 +513,7 @@ namespace StanceOverhaul.SubSystem.Animator
             var stats = StanceControllerInstance.StatsHandlerInstance;
 
             // with no stance the constants are the spring values themselves, not modifiers
-            var damping = stance != null ? stats.GetSpringDamping(stance.StanceDampingModifier) * 1.075f : StanceslessDamping;
+            var damping = stance != null ? stats.GetSpringDamping(stance.StanceDampingModifier) * 1.045f : StanceslessDamping;
             var returnSpeed = stance != null ? stats.GetSpringReturnSpeed(stance.StanceReturnSpeedModifier) : StanceslessReturnSpeed;
 
             StanceControllerInstance.OffsetPositionSpring.ReturnSpeed = returnSpeed;
@@ -474,31 +530,31 @@ namespace StanceOverhaul.SubSystem.Animator
 
             if (StanceControllerInstance.CurrentStanceType == EStanceType.HighReady)
             {
-                var rotationOffset = RotateHighReadyReload ? 20f : RotateHighReadyManip ? 5f : 0f;
-                _targetRotOffest += new Vector3(0f, rotationOffset, 0f) * _reloadWeight;
+                var rotationOffset = IsReloadAction ? 20f : IsHighReadyManipulation ? 5f : 0f;
+                _targetRotOffest += new Vector3(0f, LimitOffsetRoll(rotationOffset), 0f) * _reloadWeight;
 
-                var yOffset = RotateHighReadyReload ? -0.05f : RotateHighReadyManip ? -0.04f : 0f;
-                var zOffset = RotateHighReadyReload ? 0.05f : RotateHighReadyManip ? 0.025f : 0f;
+                var yOffset = IsReloadAction ? -0.05f : IsHighReadyManipulation ? -0.04f : 0f;
+                var zOffset = IsReloadAction ? 0.05f : IsHighReadyManipulation ? 0.025f : 0f;
                 _targetPosOffest += new Vector3(0f, yOffset, zOffset) * _reloadWeight;
             }
 
             if (StanceControllerInstance.CurrentStanceType == EStanceType.ActiveAiming)
             {
-                var rotationOffset = RotateActiveAimReload ? 30f : RotateActiveAimManip ? 10f : 0f;
-                _targetRotOffest += new Vector3(0f, rotationOffset, 0f) * _reloadWeight;
+                var rotationOffset = IsReloadAction ? 30f : IsManipulation ? 10f : 0f;
+                _targetRotOffest += new Vector3(0f, LimitOffsetRoll(rotationOffset), 0f) * _reloadWeight;
 
-                var yOffset = RotateActiveAimReload || RotateActiveAimManip ? -0.01f : 0f;
+                var yOffset = IsReloadAction || IsManipulation ? -0.01f : 0f;
                 _targetPosOffest += new Vector3(0f, yOffset, 0f) * _reloadWeight;
             }
 
             if (StanceControllerInstance.CurrentStanceType == EStanceType.LowReady)
             {
-                var rotationOffsetX = RotateLowReadyReload ? -5f : RotateLowReadyManip ? 0f : 0f;
-                var rotationOffsetY = RotateLowReadyReload ? 10f : RotateLowReadyManip ? 10f : 0f;
-                _targetRotOffest += new Vector3(rotationOffsetX, rotationOffsetY, 0f) * _reloadWeight;
+                var rotationOffsetX = IsReloadAction ? -5f : 0f;
+                var rotationOffsetY = IsReloadAction || IsManipulation ? 10f : 0f;
+                _targetRotOffest += new Vector3(rotationOffsetX, LimitOffsetRoll(rotationOffsetY), 0f) * _reloadWeight;
 
-                var yOffset = RotateLowReadyReload || RotateLowReadyManip ? 0.01f : 0f;
-                var zOffset = RotateLowReadyReload || RotateLowReadyManip ? 0.005f : 0f;
+                var yOffset = IsReloadAction || IsManipulation ? 0.01f : 0f;
+                var zOffset = IsReloadAction || IsManipulation ? 0.005f : 0f;
                 _targetPosOffest += new Vector3(0f, yOffset, zOffset) * _reloadWeight;
             }
         }
