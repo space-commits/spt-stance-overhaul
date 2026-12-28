@@ -87,14 +87,21 @@ namespace StanceOverhaul.SubSystem.Animator
         /// </summary>
         public float ElbowHandoffWeight { get; private set; }
 
-        // The left hand target rides on the gun, so when a pose or clip puts it near the arm's full reach the gun is pulled
-        // back, and to the left, instead. The elbow snaps straight over the last few cm before full reach.
-        private const float ReachComfort = 0.8075f; // fraction of the arm's full length the hand is kept within
-        private const float MaxReachPullBack = 0.06f; // metres
-        private static float MaxReachPullLeft => Mathf.Max(0f, PluginConfig.test1.Value); // metres, dev tuning
-        private const float ReachPullSpeed = 0.5f; // metres per second, each direction
+        // The left hand target rides on the gun, so when a pose or clip puts it near the arm's full reach the gun is pulled back,
+        // and during reloads to the left, instead. The elbow snaps straight over the last few cm before full reach.
+        // Stance poses get a later threshold and a smaller pull, so only far-forward grips are moved and normal stance
+        // animations are left alone. Reloads blend over to their own threshold and caps by the reload weight.
+        private const float StanceReachComfort = 0.9f; // fraction of the arm's full length
+        private const float ReachComfort = 0.81f; // during reloads, fraction of the arm's full length
+        private const float MaxStanceReachPullBack = 0.03f; // metres
+        private const float MaxReachPullBack = 0.06f; // during reloads, metres
+        private const float MaxReachPullLeft = 0.03f; // during reloads, metres
+        private const float ReachPullSpeed = 0.25f; // top speed, metres per second, each direction
+        private const float ReachPullSmoothTime = 0.2f; // seconds, eases the pull in and out instead of starting and stopping dead
         private float _reachPullBack; // metres
         private float _reachPullLeft; // metres
+        private float _reachPullBackVelocity;
+        private float _reachPullLeftVelocity;
         private float _reachRatio;
         private float _armLength;
         // weapon root parent space, each 1 m of world movement: backward along the view, and left across it
@@ -273,20 +280,24 @@ namespace StanceOverhaul.SubSystem.Animator
 
             if (fresh && DoOffsets)
             {
+                // stance settings outside reloads, reload settings during them, blended so a reload's start and end don't snap
+                float comfort = Mathf.Lerp(StanceReachComfort, ReachComfort, _reloadWeight);
+                float maxBack = Mathf.Lerp(MaxStanceReachPullBack, MaxReachPullBack, _reloadWeight);
+                float maxLeft = MaxReachPullLeft * _reloadWeight;
+
                 // metres the hand is over the comfort length, negative with slack. The measured reach already includes the
                 // current pull, so adding what's still over gives the pull needed.
                 // Back takes the full excess. Left only takes its share, so it adds to back rather than doubling it.
                 // With slack, both let go by the full amount.
-                float excess = (_reachRatio - ReachComfort) * _armLength;
+                float excess = (_reachRatio - comfort) * _armLength;
                 float leftShare = excess > 0f ? Mathf.Max(_reachLeftShare, 0f) : 1f;
 
-                backTarget = Mathf.Clamp(_reachPullBack + excess, 0f, MaxReachPullBack);
-                leftTarget = Mathf.Clamp(_reachPullLeft + excess * leftShare, 0f, MaxReachPullLeft);
+                backTarget = Mathf.Clamp(_reachPullBack + excess, 0f, maxBack);
+                leftTarget = Mathf.Clamp(_reachPullLeft + excess * leftShare, 0f, maxLeft);
             }
 
-            float step = ReachPullSpeed * deltaTime;
-            _reachPullBack = Mathf.MoveTowards(_reachPullBack, backTarget, step);
-            _reachPullLeft = Mathf.MoveTowards(_reachPullLeft, leftTarget, step);
+            _reachPullBack = Mathf.SmoothDamp(_reachPullBack, backTarget, ref _reachPullBackVelocity, ReachPullSmoothTime, ReachPullSpeed, deltaTime);
+            _reachPullLeft = Mathf.SmoothDamp(_reachPullLeft, leftTarget, ref _reachPullLeftVelocity, ReachPullSmoothTime, ReachPullSpeed, deltaTime);
             ReachPullPosition = _reachBackAxis * _reachPullBack + _reachLeftAxis * _reachPullLeft;
         }
 
@@ -502,7 +513,7 @@ namespace StanceOverhaul.SubSystem.Animator
             var stats = StanceControllerInstance.StatsHandlerInstance;
 
             // with no stance the constants are the spring values themselves, not modifiers
-            var damping = stance != null ? stats.GetSpringDamping(stance.StanceDampingModifier) * 1.075f : StanceslessDamping;
+            var damping = stance != null ? stats.GetSpringDamping(stance.StanceDampingModifier) * 1.045f : StanceslessDamping;
             var returnSpeed = stance != null ? stats.GetSpringReturnSpeed(stance.StanceReturnSpeedModifier) : StanceslessReturnSpeed;
 
             StanceControllerInstance.OffsetPositionSpring.ReturnSpeed = returnSpeed;

@@ -17,6 +17,9 @@ namespace StanceOverhaul.SubSystem.Animator
         // a direction across the arm shorter than this (squared) is treated as having no direction
         private const float MinBendSqr = 1e-6f;
         private const float MinArmLength = 0.01f; // metres
+        // The elbow snaps straight over the last few cm before full reach. Past (full length - this), the hand target is eased
+        // in so the arm straightens gradually. The hand stops at most ~0.37 x this short of the grip at full reach.
+        private const float SoftReach = 0.025f; // metres
 
         private static readonly AccessTools.FieldRef<Player, LimbIK[]> _limbsRef = AccessTools.FieldRefAccess<Player, LimbIK[]>("_limbs");
 
@@ -42,10 +45,32 @@ namespace StanceOverhaul.SubSystem.Animator
 
             Vector3 arm = handPos - shoulderPos;
             if (arm.sqrMagnitude < 0.0001f) return;
-            arm.Normalize();
+            float distance = arm.magnitude;
+            arm /= distance;
 
-            ReportReach(player, solver, shoulderPos, handPos);
+            float armLength = GetArmLength(solver);
+            bool hasArmLength = armLength >= MinArmLength;
+
+            // reported before softening, the gun's pull needs the real reach
+            if (hasArmLength) ReportReach(player, solver, shoulderPos, handPos, distance, armLength);
             SetBendGoal(player, solver, curveWeight, shoulderPos, handPos, arm);
+            if (hasArmLength) SoftenReach(solver, shoulderPos, arm, distance, armLength);
+        }
+
+        private static float GetArmLength(IKSolverLimb solver)
+        {
+            return Vector3.Distance(solver.bone1.transform.position, solver.bone2.transform.position)
+                + Vector3.Distance(solver.bone2.transform.position, solver.bone3.transform.position);
+        }
+
+        // eases the hand target in over the last SoftReach before full length, so the solver never reaches its snap
+        private static void SoftenReach(IKSolverLimb solver, Vector3 shoulderPos, Vector3 arm, float distance, float armLength)
+        {
+            float softStart = armLength - SoftReach;
+            if (distance <= softStart) return;
+
+            float softened = softStart + SoftReach * (1f - Mathf.Exp(-(distance - softStart) / SoftReach));
+            solver.SetIKPosition(shoulderPos + arm * softened);
         }
 
         // Only the bend goal's direction across the arm matters to the solver, so everything here is a direction around the arm.
@@ -141,7 +166,7 @@ namespace StanceOverhaul.SubSystem.Animator
         }
 
         // How much of the arm's full length the hand target needs. Feeds the gun's reach pull in WeaponOffsetAnimator
-        private void ReportReach(Player player, IKSolverLimb solver, Vector3 shoulderPos, Vector3 handPos)
+        private void ReportReach(Player player, IKSolverLimb solver, Vector3 shoulderPos, Vector3 handPos, float distance, float armLength)
         {
             // hand is on a door, compass etc., moving the gun won't bring it closer
             if (player.LeftHandInteractionTarget != null && player.ThirdIkWeight.Value > 0f) return;
@@ -152,11 +177,7 @@ namespace StanceOverhaul.SubSystem.Animator
             Transform parent = root.parent;
             if (parent == null) return;
 
-            float armLength = Vector3.Distance(solver.bone1.transform.position, solver.bone2.transform.position)
-                + Vector3.Distance(solver.bone2.transform.position, solver.bone3.transform.position);
             Vector3 toShoulder = shoulderPos - handPos;
-            float distance = toShoulder.magnitude;
-            if (armLength < MinArmLength || distance < 0.0001f) return;
 
             // back along the view, and left across it on the horizontal, each capped separately by the pull. No up/down.
             // Zero left axis when looking straight up or down, which leaves only the back pull
