@@ -34,6 +34,14 @@ public static class StanceEvents
     public static event Action? OnStationaryWeaponOperated;
     public static event Action? OnHandsInteraction;
 
+    /// <summary>The primary weapon went into the left hand (quick draw), or left it.</summary>
+    public static event Action? OnWeaponRetentionChanged;
+
+    internal static void RaiseOnWeaponRetentionChanged()
+    {
+        BaseEventHandler.RaiseEvent(OnWeaponRetentionChanged);
+    }
+
     // The local player is about to use their hands for a world interaction (door, key, container, pickup, gesture...)
     internal static void RaiseOnHandsInteraction()
     {

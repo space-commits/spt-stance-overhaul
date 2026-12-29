@@ -84,12 +84,14 @@ public class PistolCompress : StanceBase
     private readonly Vector3Curve _exitPos;
     private readonly Vector3Curve _exitRot;
 
-    public PistolCompress()
-    {
-        _enterPos = CurveDrawer.GetCurve("pistol_compress_enter_position")!;
-        _enterRot = CurveDrawer.GetCurve("pistol_compress_enter_rotation")!;
+    public PistolCompress() : this("pistol_compress") { }
 
-        _exitPos = CurveDrawer.GetCurve("pistol_compress_exit_position")!;
-        _exitRot = CurveDrawer.GetCurve("pistol_compress_exit_rotation")!;
+    protected PistolCompress(string curves)
+    {
+        _enterPos = CurveDrawer.GetCurve($"{curves}_enter_position")!;
+        _enterRot = CurveDrawer.GetCurve($"{curves}_enter_rotation")!;
+
+        _exitPos = CurveDrawer.GetCurve($"{curves}_exit_position")!;
+        _exitRot = CurveDrawer.GetCurve($"{curves}_exit_rotation")!;
     }
 }

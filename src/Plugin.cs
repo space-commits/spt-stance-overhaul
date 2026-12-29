@@ -53,6 +53,7 @@ namespace StanceOverhaul
             new PropSoundPatch().Enable();
             new PreRecoilPosePatch().Enable();
             new PostRecoilPosePatch().Enable();            new AfterRecoilOffsetPatch().Enable();
+            new EquipRecoilPatch().Enable();
             new UpdateCurrentScopeRotationPatch().Enable();
 
             //State & Stats
@@ -70,6 +71,12 @@ namespace StanceOverhaul
                 new LaserBeamFovShearPatch().Enable();
 
             new AimLegStaminaSpillPatch().Enable();
+
+            //Weapon retention
+            new WeaponRemoveStartPatch().Enable();
+            new WeaponSpawnStartPatch().Enable();
+            new CompassRetentionPatch().Enable();
+            new FovSquashPatch().Enable();
 
             //Input
             new SelectionWheelAxesPatch().Enable();

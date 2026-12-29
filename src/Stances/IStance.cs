@@ -12,8 +12,10 @@ namespace StanceOverhaul.Stances
         public EStanceStaminaType StaminaMode { get; }
         public float StaminaRate { get; }
         public float WalkSpeedBonus { get; }
+        public float SprintSpeedBonus { get; }
         public float SprintAccelBonus { get; }
         public float HipfireBonus { get; }
+        public float AimSpeedBonus { get; }
         public bool CanDoTacSprint { get; }
         public bool RememberStance { get; }
         public float StanceHitShoulderThreshold { get; }

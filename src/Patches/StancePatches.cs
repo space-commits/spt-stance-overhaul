@@ -124,9 +124,14 @@ namespace StanceOverhaul.Patches
 
             Player? player = GetLocalPlayerFromLib();
             if (player == null || !player.FirstPersonPointOfView || player.RibcageScaleCurrent >= 1f) return;
-            if (!(player.HandsController is FirearmController fc) || fc.Firearms == null) return;
 
-            TacticalComboVisualController[] controllers = fc.Firearms._tacticalComboVisualControllers;
+            if (player.HandsController is FirearmController fc && fc.Firearms != null)
+                PointAlongBarrel(fc.Firearms._tacticalComboVisualControllers);
+            PointAlongBarrel(StanceControllerInstance?.RetentionInstance?.RetainedTacticalDevices);
+        }
+
+        private static void PointAlongBarrel(TacticalComboVisualController[]? controllers)
+        {
             if (controllers == null) return;
 
             for (int i = 0; i < controllers.Length; i++)
@@ -369,6 +374,14 @@ namespace StanceOverhaul.Patches
 
 
         }
+
+        [PatchPostfix]
+        private static void AfterIkTargetsSet(Player __instance)
+        {
+            if (!StanceReady || !IsLocalPlayer(__instance)) return;
+
+            StanceControllerInstance.RetentionInstance.OnIkTargetsSet(__instance, Time.deltaTime);
+        }
     }
 
     // Left elbow bend and arm reach, see LeftArmIK
@@ -385,6 +398,82 @@ namespace StanceOverhaul.Patches
             if (!StanceReady || !IsLocalPlayer(__instance)) return;
 
             StanceControllerInstance.LeftArmIK.Apply(__instance, curveWeight);
+        }
+    }
+
+    // EFT has accepted the swap by now and knows if it's a quick draw, its stamina cost and draw speed are already applied
+    public class WeaponRemoveStartPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(FirearmController.Remove), nameof(FirearmController.Remove.Start),
+                new[] { typeof(Action), typeof(bool), typeof(Item) });
+        }
+
+        [PatchPostfix]
+        private static void PatchPostfix(FirearmController.Remove __instance, Item nextControllerItem)
+        {
+            if (!StanceReady || !IsLocalPlayer(__instance.Player)) return;
+
+            StanceControllerInstance.RetentionInstance.OnWeaponRemoveStarted(__instance, nextControllerItem);
+        }
+    }
+
+    public class WeaponSpawnStartPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(FirearmController.SpawnOperation), nameof(FirearmController.SpawnOperation.Start),
+                new[] { typeof(Action) });
+        }
+
+        [PatchPostfix]
+        private static void PatchPostfix(FirearmController.SpawnOperation __instance)
+        {
+            if (!StanceReady || !IsLocalPlayer(__instance.Player)) return;
+
+            StanceControllerInstance.RetentionInstance.OnWeaponSpawnStarted(__instance);
+        }
+    }
+
+    // The compass takes the left hand, so a weapon in it is put away first
+    public class CompassRetentionPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.DeclaredMethod(typeof(FirearmController), nameof(FirearmController.SetCompassState));
+        }
+
+        [PatchPrefix]
+        private static bool PatchPrefix(FirearmController __instance, bool active)
+        {
+            if (!active || !StanceReady || !IsLocalPlayer(__instance._player) || !__instance.CanChangeCompassState(true)) return true;
+
+            return !StanceControllerInstance.RetentionInstance.TryPostpone(ShowCompass);
+        }
+
+        private static void ShowCompass()
+        {
+            if (PlayerStateInstance.Player.HandsController is FirearmController controller)
+                controller.SetCompassState(true);
+        }
+    }
+
+    // EFT squashes the arms here and undoes it at the end of the frame. Laser beams are drawn in between, so the
+    // weapon in the left hand has to be squashed by then too or its lasers start next to the device
+    public class FovSquashPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ProceduralWeaponAnimation), nameof(ProceduralWeaponAnimation.StartFovCoroutine));
+        }
+
+        [PatchPostfix]
+        private static void PatchPostfix(Player player)
+        {
+            if (!StanceReady || !IsLocalPlayer(player)) return;
+
+            StanceControllerInstance.RetentionInstance.OnFovSquashApplied(player);
         }
     }
 
@@ -732,6 +821,7 @@ namespace StanceOverhaul.Patches
                 StanceControllerInstance.StancePositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.OffsetPositionSpring.FixedUpdate(dt, nFixedFrames);
                 StanceControllerInstance.AdsAnimatorInstance.AdsPositionSpring.FixedUpdate(dt, nFixedFrames);
+                StanceControllerInstance.RetentionInstance.TickPosition(pwa.HandsContainer, dt, nFixedFrames);
             }
 
 
@@ -742,6 +832,7 @@ namespace StanceOverhaul.Patches
                 StanceControllerInstance.AdsAnimatorInstance.AdsRotationSpring.FixedUpdate(dt, nFixedFrames);
                 // EFT steps SwaySpring right after HandsRotation in the same tick
                 StanceControllerInstance.AdsAnimatorInstance.ApplyAimSwayTick(pwa);
+                StanceControllerInstance.RetentionInstance.TickRotation(pwa, dt, nFixedFrames);
             }
         }
     }
@@ -1029,6 +1120,30 @@ namespace StanceOverhaul.Patches
                 return;
 
             __instance._afterRecoilDefaultPosition = Vector2.zero;
+        }
+    }
+
+    // EFT sets up a weapon's shot curves on every equip with their timer at 0, the same as firing it, so the gun and camera
+    // kicked on every swap. Start them at the end instead, a real shot sets the timer back to 0
+    public class EquipRecoilPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ProceduralWeaponAnimation), nameof(ProceduralWeaponAnimation.InitWeaponData));
+        }
+
+        [PatchPostfix]
+        private static void PatchPostfix(ProceduralWeaponAnimation __instance)
+        {
+            WeaponRecoil recoil = __instance.Shootingg.NewShotRecoil.WeaponRecoil;
+            if (recoil?.Values == null) return;
+
+            foreach (WeaponRecoilValue value in recoil.Values)
+            {
+                AnimationCurve? curve = value.Process.TransformationCurve;
+                if (curve != null && curve.length > 0)
+                    value.Process._curveTime = curve[curve.length - 1].time;
+            }
         }
     }
 

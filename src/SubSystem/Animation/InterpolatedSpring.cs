@@ -55,8 +55,25 @@ namespace StanceOverhaul.SubSystem.Animator
             _spring.FixedUpdate(dt, nFixedFrames);
         }
 
+        // takes over the input another spring got this tick, call before that spring steps and clears it
+        public void CopyInputFrom(Spring source)
+        {
+            _spring.ForceAccumulator = source.ForceAccumulator;
+            _spring.ForceAccumulatorLimitless = source.ForceAccumulatorLimitless;
+            _spring.InputIntensity = source.InputIntensity;
+            _spring._update = source._update;
+        }
+
         // builds up until the next tick and skips the AccelerationMax clamp, like a recoil kick
         public void AddAccelerationLimitless(Vector3 acceleration) => _spring.AddAccelerationLimitless(acceleration);
+
+        // counts from Zero from now on, so all that's left is the way back to it. The speed is kept
+        public void Rebase()
+        {
+            _spring.Current -= Zero;
+            _previousCurrent -= Zero;
+            Zero = Vector3.zero;
+        }
 
         public void Reset()
         {

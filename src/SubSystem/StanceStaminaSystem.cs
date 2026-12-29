@@ -23,6 +23,9 @@ public class StanceStaminaSystem : ISubSystem
 
     private EStanceStaminaType _stanceStaminaMode = EStanceStaminaType.Neutral;
 
+    // highest arm stamina since a weapon was retained in the left hand
+    private float _retainedArmStamina = 0f;
+
     // Positive = regen pts/sec, negative = drain pts/sec, 0 = do nothing.
     // Computed when read, so a weapon swap, skill level-up or config change can't leave it stale.
     private float StanceRate
@@ -194,6 +197,7 @@ public class StanceStaminaSystem : ISubSystem
     {
         StanceEvents.OnStanceEntered += CheckState;
         StanceEvents.OnStanceExited += OnStateChanged;
+        StanceEvents.OnWeaponRetentionChanged += OnStateChanged;
         WeaponStateInstance.OnWeaponStateChanged += OnStateChanged;
         RealismCommonLib.Events.PlayerEvents.OnAnyItemEquipped += OnStateChanged;
         RealismCommonLib.Events.PlayerEvents.AimStateChanged += OnStateChanged;
@@ -203,6 +207,7 @@ public class StanceStaminaSystem : ISubSystem
     {
         StanceEvents.OnStanceEntered -= CheckState;
         StanceEvents.OnStanceExited -= OnStateChanged;
+        StanceEvents.OnWeaponRetentionChanged -= OnStateChanged;
         WeaponStateInstance.OnWeaponStateChanged -= OnStateChanged;
         RealismCommonLib.Events.PlayerEvents.OnAnyItemEquipped -= OnStateChanged;
         RealismCommonLib.Events.PlayerEvents.AimStateChanged -= OnStateChanged;
@@ -214,6 +219,17 @@ public class StanceStaminaSystem : ISubSystem
 
         var physical = PlayerStateInstance.Player?.Physical;
         if (physical == null) return;
+
+        // Arm stamina doesn't drain or regenerate while a weapon is retained. The clamp undoes the base game's own drain,
+        // like aiming, but lets something like a stim still raise it
+        if (StanceControllerInstance.RetentionInstance.IsActive)
+        {
+            _retainedArmStamina = Mathf.Max(_retainedArmStamina, physical.HandsStamina.Current);
+            physical.HandsStamina.Current = _retainedArmStamina;
+            physical.HandsStamina.DisableRestoration = Time.time + 1f;
+            return;
+        }
+        _retainedArmStamina = 0f;
 
         // Tac sprint drains leg stamina on top of vanilla sprint drain, at the same rate as arm stamina
         if (StanceControllerInstance.IsDoingTacSprint && PlayerStateInstance.IsSprinting)

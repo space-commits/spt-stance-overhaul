@@ -48,6 +48,9 @@ public class StatsSystem : ISubSystem
     private const float AimSwayStrengthModifier = 0.05f;
     private const float AimSwayDurationWeightExponent = 1.3f;
     private const float AimSwayDurationModifier = 0.05f;
+    // share of the one-handed penalties that an elite skill takes off
+    private const float MaxOneHandedReduction = 0.5f;
+
     //weight has less of a contribution beyond this point, flattens the curve on the upper end
     private const float AimSwayUpperThreshold = 6f;
     private const float AimSwaySoftness = 0.5f;
@@ -269,6 +272,16 @@ public class StatsSystem : ISubSystem
     {
         if (weight <= threshold) return weight;
         return threshold + softness * Mathf.Log(1f + (weight - threshold) / softness);
+    }
+
+    /// <summary>
+    /// Multiplier for something that's worse with the pistol in one hand. The penalty is in full at skill level 0
+    /// (1 = twice as bad) and drops linearly to half of that at elite.
+    /// </summary>
+    public static float GetOneHandedPenalty(float basePenalty, float skillLevel)
+    {
+        float skillFactor = Mathf.Clamp01(skillLevel / 51f);
+        return 1f + basePenalty * (1f - MaxOneHandedReduction * skillFactor);
     }
 
     public float GetWeaponOffset()

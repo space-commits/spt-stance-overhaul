@@ -7,6 +7,7 @@ using StanceOverhaul.Controllers.PatchHooks;
 using StanceOverhaul.SubSystem;
 using StanceOverhaul.Enums;
 using StanceOverhaul.SubSystem.Aiming;
+using StanceOverhaul.SubSystem.Retention;
 using StanceOverhaul.SubSystem.StanceInput;
 using StanceOverhaul.SubSystem.Animator;
 using StanceOverhaul.Stances;
@@ -316,9 +317,11 @@ namespace StanceOverhaul.Controllers
         private StanceState _stanceState;
         private StanceAudioSystem _stanceAudioSystem;
         private StanceReloadSpeedSystem _reloadSpeedSystem;
+        private WeaponDrawSpeedSystem _drawSpeedSystem;
         private WeaponOffsetAnimator _weaponOffsetAnimator;
         private LeftHandAnimaor _leftHandAnimator;
         private AdsAnimator _adsAnimator;
+        private WeaponRetentionSystem _retentionSystem;
 
         internal LeftArmIK LeftArmIK { get; private set; }
 
@@ -335,6 +338,7 @@ namespace StanceOverhaul.Controllers
         public ActiveAim ActiveAim { get; private set; }
         public ShortStock ShortStock { get; private set; }
         public PistolCompress PistolCompress { get; private set; }
+        public PistolRetention PistolRetention { get; private set; }
 
         public EStanceReloadType CurrentReloadType => _reloadSpeedSystem.CurrentReloadType;
         public EStanceType CurrentStanceType => _stanceState.ActiveStanceType;
@@ -342,10 +346,11 @@ namespace StanceOverhaul.Controllers
         public StatsSystem StatsHandlerInstance => _statsSystem;
         public StanceInputListener InputListenerInstance => _inputListener;
         public AdsAnimator AdsAnimatorInstance => _adsAnimator;
+        public WeaponRetentionSystem RetentionInstance => _retentionSystem;
         public bool IsDoingTacSprint => _tacSprintSystem.IsDoingTacSprint;
 
         // never while aiming, for any stance, so a hipfire bonus can't leak into ADS
-        public float StanceHipfireBonus => AimStateInstance.IsAiming ? 1f : _stanceState.ActiveStance?.HipfireBonus ?? 1f;
+        public float StanceHipfireBonus => AimStateInstance.IsAiming ? 1f : StanceUtils.GetBonusStance(_stanceState.ActiveStance)?.HipfireBonus ?? 1f;
 
         void Awake()
         {
@@ -400,6 +405,8 @@ namespace StanceOverhaul.Controllers
             PistolCompress =
                 InitStance(() => new PistolCompress());
 
+            PistolRetention =
+                InitStance(() => new PistolRetention());
         }
 
         private T InitStance<T>(Func<T> factory) where T : StanceBase
@@ -456,6 +463,9 @@ namespace StanceOverhaul.Controllers
             _reloadSpeedSystem =
                 InitStateController(() => new StanceReloadSpeedSystem());
 
+            _drawSpeedSystem =
+                InitStateController(() => new WeaponDrawSpeedSystem());
+
             _weaponOffsetAnimator =
                 InitStateController(() => new WeaponOffsetAnimator());
 
@@ -466,6 +476,9 @@ namespace StanceOverhaul.Controllers
 
             _adsAnimator =
                 InitStateController(() => new AdsAnimator(_aimSystem));
+
+            _retentionSystem =
+                InitStateController(() => new WeaponRetentionSystem());
 
             RunControllerAwake();
         }
@@ -517,7 +530,9 @@ namespace StanceOverhaul.Controllers
 
         public void RunAfterEFTTransformsSet(ProceduralWeaponAnimation pwa, float dt)
         {
+            LeftArmIK.SmoothWeaponSwap(PlayerStateInstance.Player, dt);
             _aimSystem.MoveGunToCamera(pwa, dt);
+            _retentionSystem.OnWeaponPlaced(PlayerStateInstance.Player);
             // reads this frame's ADS progress
             _adsAnimator.CheckForKick(pwa);
         }
@@ -525,12 +540,14 @@ namespace StanceOverhaul.Controllers
         private void SubscribeToStanceEvents()
         {
             StanceEvents.OnPrimaryStanceChanged += UpdatePlayerStateOnStanceChange;
+            StanceEvents.OnWeaponRetentionChanged += UpdatePlayerStateOnStanceChange;
             PlayerEvents.AimStateChanged += UpdateHipInaccuracyOnAimChange;
         }
 
         private void UnsubscribeFromStanceEvents()
         {
             StanceEvents.OnPrimaryStanceChanged -= UpdatePlayerStateOnStanceChange;
+            StanceEvents.OnWeaponRetentionChanged -= UpdatePlayerStateOnStanceChange;
             PlayerEvents.AimStateChanged -= UpdateHipInaccuracyOnAimChange;
         }
 

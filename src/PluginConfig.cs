@@ -202,9 +202,16 @@ namespace StanceOverhaul
         public static ConfigEntry<float> PistolWalkSpeedBonus { get; set; }
         public static ConfigEntry<float> PistolSprintAccelBonus { get; set; }
         public static ConfigEntry<float> PistolHipfireBonus { get; set; }
+        public static ConfigEntry<float> PistolRetentionWalkSpeed { get; set; }
+        public static ConfigEntry<float> PistolRetentionSprintSpeed { get; set; }
+        public static ConfigEntry<float> PistolRetentionSprintAccel { get; set; }
+        public static ConfigEntry<float> PistolRetentionHipfire { get; set; }
+        public static ConfigEntry<float> PistolRetentionAimSpeed { get; set; }
         public static ConfigEntry<float> PistolMagazineReloadSpeedModifier { get; set; }
         public static ConfigEntry<float> PistolRevolverReloadSpeedModifier { get; set; }
         public static ConfigEntry<float> PistolWeaponManipSpeedModifier { get; set; }
+        public static ConfigEntry<float> PistolDrawSpeed { get; set; }
+        public static ConfigEntry<float> QuickDrawSpeed { get; set; }
 
         public static ConfigEntry<KeyboardShortcut> ActiveAimKeybind { get; set; }
         public static ConfigEntry<KeyboardShortcut> LowReadyKeybind { get; set; }
@@ -221,6 +228,15 @@ namespace StanceOverhaul
         public static ConfigEntry<EWheelStance> WheelDownStance { get; set; } = null!;
         public static ConfigEntry<EWheelStance> WheelUpperRightStance { get; set; } = null!;
         public static ConfigEntry<EWheelStance> WheelLowerRightStance { get; set; } = null!;
+
+        public static ConfigEntry<bool> EnableWeaponRetention { get; set; } = null!;
+        public static ConfigEntry<float> RetentionMaxWeight { get; set; } = null!;
+        public static ConfigEntry<float> RetentionSpeed { get; set; } = null!;
+        public static ConfigEntry<float> RetentionAimSway { get; set; } = null!;
+        public static ConfigEntry<float> RetentionRecoil { get; set; } = null!;
+        public static ConfigEntry<float> RetentionQuickDrawSpeed { get; set; } = null!;
+        public static ConfigEntry<Vector3> RetentionSprintPosition { get; set; } = null!;
+        public static ConfigEntry<Vector3> RetentionSprintRotation { get; set; } = null!;
         public static ConfigEntry<float> StanceSfxModifier { get; set; } = null!;
         public static ConfigEntry<float> AimSwayModifier { get; set; } = null!;
         public static ConfigEntry<bool> EnableAnimationFixes { get; set; } = null!;
@@ -297,14 +313,17 @@ namespace StanceOverhaul
             string weapAimAndPos = "6. Offsets.";
             string deviceBonuses = "7. Device Bonuses.";
             string controls = "8. Controls.";
-            string activeAim = "9. Active Aim.";
-            string highReady = "10. High Ready.";
-            string lowReady = "11. Low Ready.";
-            string shortStock = "12. Short-Stocking.";
-            string patrol = "13. Patrol Stance.";
-            string leftShoulder = "14. Left Shoulder.";
-            string pistol = "15. Pistol Stance.";
-            string stanceWheel = "16. Stance Selection Wheel.";
+            string stanceWheel = "9. Stance Selection Wheel.";
+            string activeAim = "10. Active Aim.";
+            string highReady = "11. High Ready.";
+            string lowReady = "12. Low Ready.";
+            string shortStock = "13. Short-Stocking.";
+            string patrol = "14. Patrol Stance.";
+            string leftShoulder = "15. Left Shoulder.";
+            string pistol = "16. Pistol Stance.";
+            string retention = "17. Weapon Retention.";
+
+
 
             test1 = config.Bind<float>(dev, "test 1", 1f, new ConfigDescription("", new AcceptableValueRange<float>(-5000f, 5000f), new ConfigurationManagerAttributes { Order = 170, IsAdvanced = true, Browsable = true }));
             test2 = config.Bind<float>(dev, "test 2", 1f, new ConfigDescription("", new AcceptableValueRange<float>(-5000f, 5000f), new ConfigurationManagerAttributes { Order = 160, IsAdvanced = true, Browsable = true }));
@@ -344,7 +363,7 @@ namespace StanceOverhaul
 
             EnableAltAim = config.Bind<bool>(aiming, "Enable Alternative Aiming System", true, new ConfigDescription("Sights move to camera, instead of camera to sights. This makes ADS much smoother, especially with stances.", null, new ConfigurationManagerAttributes { Order = 229, Browsable = true }));
             AdsInSpeed = config.Bind<float>(aiming, "ADS In Speed", 21f, new ConfigDescription("How quickly sights move to the camera when entering ADS with the Alternative Aiming System. Pistols use Pistol ADS In Speed.", new AcceptableValueRange<float>(0.1f, 40f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 228, IsAdvanced = false, Browsable = true }));
-            AdsOutSpeed = config.Bind<float>(aiming, "ADS Out Speed", 15f, new ConfigDescription("How quickly the weapon returns from the camera when exiting ADS with the Alternative Aiming System. Pistols use Pistol ADS Out Speed.", new AcceptableValueRange<float>(0.1f, 40f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 227, IsAdvanced = false, Browsable = true }));
+            AdsOutSpeed = config.Bind<float>(aiming, "ADS Out Speed", 10f, new ConfigDescription("How quickly the weapon returns from the camera when exiting ADS with the Alternative Aiming System. Pistols use Pistol ADS Out Speed.", new AcceptableValueRange<float>(0.1f, 40f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 227, IsAdvanced = false, Browsable = true }));
             PistolAdsInSpeed = config.Bind<float>(aiming, "Pistol ADS In Speed", 22f, new ConfigDescription("How quickly sights move to the camera when entering ADS with the Alternative Aiming System, for pistols.", new AcceptableValueRange<float>(0.1f, 40f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 226, IsAdvanced = false, Browsable = true }));
             PistolAdsOutSpeed = config.Bind<float>(aiming, "Pistol ADS Out Speed", 10f, new ConfigDescription("How quickly the weapon returns from the camera when exiting ADS with the Alternative Aiming System, for pistols.", new AcceptableValueRange<float>(0.1f, 40f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 225, IsAdvanced = false, Browsable = true }));
 
@@ -393,6 +412,15 @@ namespace StanceOverhaul
             LeanLeftTogglesLeftShoulder = config.Bind<bool>(controls, "Toggle Left Shoulder On Lean", false, new ConfigDescription("Automatically toggles left stance on lean.", null, new ConfigurationManagerAttributes { Order = 240, Browsable = true }));
             BlockFiring = config.Bind<bool>(controls, "Block Shooting While In Stance", true, new ConfigDescription("Blocks Firing While In A Stance, Will Cancel Stance If Attempting To Fire.", null, new ConfigurationManagerAttributes { Order = 250, Browsable = true }));
             FireQueueReleaseWeight = config.Bind<float>(controls, "Queued Shot Release Timing", 0.025f, new ConfigDescription("When Shooting Is Blocked By A Stance, The Queued Shot Fires Once The Stance's Animation Has Faded Below This Fraction. Lower = Later (0 = Fully Out Of The Stance, 1 = Immediately).", new AcceptableValueRange<float>(0f, 1f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 245, Browsable = true }));
+
+            StanceSelectorKeybind = config.Bind(stanceWheel, "Stance Selection Wheel Keybind", new KeyboardShortcut(KeyCode.Mouse4), new ConfigDescription("Hold To Open The Stance Selection Wheel, Move The Mouse Towards A Stance, Release To Toggle It. Release With The Mouse In The Centre To Cancel The Current Stance. Not Available With Pistols, Or When Every Slice Is Set To None. If Active Aim Is Bound To The Same Key, The Wheel Takes It.", null, new ConfigurationManagerAttributes { Order = 70, Browsable = true }));
+            StanceSelectorSensitivity = config.Bind<float>(stanceWheel, "Stance Selection Wheel Sensitivity", 3f, new ConfigDescription("How Little Mouse Movement Is Needed To Select A Stance On The Wheel. Higher = Less Movement.", new AcceptableValueRange<float>(0.05f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 60, Browsable = true }));
+            WheelUpStance = config.Bind(stanceWheel, "Up Slice Stance", EWheelStance.HighReady, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 50, Browsable = true }));
+            WheelUpperLeftStance = config.Bind(stanceWheel, "Upper Left Slice Stance", EWheelStance.ActiveAim, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 40, Browsable = true }));
+            WheelLowerLeftStance = config.Bind(stanceWheel, "Lower Left Slice Stance", EWheelStance.None, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 35, Browsable = true }));
+            WheelDownStance = config.Bind(stanceWheel, "Down Slice Stance", EWheelStance.LowReady, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 30, Browsable = true }));
+            WheelUpperRightStance = config.Bind(stanceWheel, "Upper Right Slice Stance", EWheelStance.ShortStock, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 20, Browsable = true }));
+            WheelLowerRightStance = config.Bind(stanceWheel, "Lower Right Slice Stance", EWheelStance.Patrol, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 10, Browsable = true }));
 
             ActiveAimKeybind = config.Bind(activeAim, "Active Aim Keybind", new KeyboardShortcut(KeyCode.Mouse3), new ConfigDescription("Cants The Weapon Sideways, Improving Hipfire Accuracy. Unbound By Default, Active Aim Is Also On The Stance Selection Wheel.", null, new ConfigurationManagerAttributes { Order = 110, Browsable = true }));
             ToggleActiveAim = config.Bind<bool>(activeAim, "Use Toggle For Active Aim", false, new ConfigDescription("", null, new ConfigurationManagerAttributes { Order = 109, Browsable = true }));
@@ -566,14 +594,22 @@ namespace StanceOverhaul
             PistolRevolverReloadSpeedModifier = config.Bind<float>(pistol, "Pistol Revolver Reload Speed Modifier", 1.1f, new ConfigDescription("Multiplier applied to revolver reload speed while in pistol stance.", new AcceptableValueRange<float>(0f, 20f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 6, IsAdvanced = true, Browsable = true }));
             PistolWeaponManipSpeedModifier = config.Bind<float>(pistol, "Pistol Chamber Reload Speed Modifier", 1.1f, new ConfigDescription("Multiplier applied to chamber reload speed while in pistol stance.", new AcceptableValueRange<float>(0f, 20f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 5, IsAdvanced = true, Browsable = true }));
 
-            StanceSelectorKeybind = config.Bind(stanceWheel, "Stance Selection Wheel Keybind", new KeyboardShortcut(KeyCode.Mouse4), new ConfigDescription("Hold To Open The Stance Selection Wheel, Move The Mouse Towards A Stance, Release To Toggle It. Release With The Mouse In The Centre To Cancel The Current Stance. Not Available With Pistols, Or When Every Slice Is Set To None. If Active Aim Is Bound To The Same Key, The Wheel Takes It.", null, new ConfigurationManagerAttributes { Order = 70, Browsable = true }));
-            StanceSelectorSensitivity = config.Bind<float>(stanceWheel, "Stance Selection Wheel Sensitivity", 3f, new ConfigDescription("How Little Mouse Movement Is Needed To Select A Stance On The Wheel. Higher = Less Movement.", new AcceptableValueRange<float>(0.05f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 60, Browsable = true }));
-            WheelUpStance = config.Bind(stanceWheel, "Up Slice Stance", EWheelStance.HighReady, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 50, Browsable = true }));
-            WheelUpperLeftStance = config.Bind(stanceWheel, "Upper Left Slice Stance", EWheelStance.ActiveAim, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 40, Browsable = true }));
-            WheelLowerLeftStance = config.Bind(stanceWheel, "Lower Left Slice Stance", EWheelStance.None, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 35, Browsable = true }));
-            WheelDownStance = config.Bind(stanceWheel, "Down Slice Stance", EWheelStance.LowReady, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 30, Browsable = true }));
-            WheelUpperRightStance = config.Bind(stanceWheel, "Upper Right Slice Stance", EWheelStance.ShortStock, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 20, Browsable = true }));
-            WheelLowerRightStance = config.Bind(stanceWheel, "Lower Right Slice Stance", EWheelStance.Patrol, new ConfigDescription("Stance On This Slice Of The Stance Selection Wheel. None Removes The Slice And Its Neighbours Grow Into Its Place. Applies The Next Time The Wheel Is Opened.", null, new ConfigurationManagerAttributes { Order = 10, Browsable = true }));
+            EnableWeaponRetention = config.Bind<bool>(retention, "Enable Weapon Retention", true, new ConfigDescription("Quick Drawing The Pistol (Double Tap) Keeps The Primary Weapon In Your Left Hand.", null, new ConfigurationManagerAttributes { Order = 60, Browsable = true }));
+            RetentionMaxWeight = config.Bind<float>(retention, "Max Weight", 6f, new ConfigDescription("Heavier Weapons Use The Normal Quick Draw. This Is The Effective Weight In KG: Weapon Weight Reduced By Ergonomics And Strength.", new AcceptableValueRange<float>(1f, 20f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 50, Browsable = true }));
+            RetentionSpeed = config.Bind<float>(retention, "Transition Speed", 2.7f, new ConfigDescription("How Fast The Primary Weapon Moves To And From The Left Hand. Heavier Weapons Are Slower. Global Stance Speed And The Stance Rifle Damping And Return Speed Modifiers Also Apply.", new AcceptableValueRange<float>(0.1f, 10f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 45, Browsable = true }));
+            RetentionAimSway = config.Bind<float>(retention, "One-Handed Aim Sway", 2f, new ConfigDescription("Extra Sway And Breathing When Aiming The Pistol With One Hand. 0 = None, 1 = Twice As Much.", new AcceptableValueRange<float>(0f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 44, Browsable = true }));
+            RetentionRecoil = config.Bind<float>(retention, "One-Handed Recoil", 0.5f, new ConfigDescription("Extra Recoil When Firing The Pistol With One Hand. 0 = None, 1 = Twice As Much.", new AcceptableValueRange<float>(0f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 43, Browsable = true }));
+            PistolDrawSpeed = config.Bind<float>(retention, "Pistol Draw Speed Modifier", 0.8f, new ConfigDescription("Multiplier applied to the speed of drawing the pistol normally. Quick draws aren't affected. 1 = no change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 43, Browsable = true }));
+            QuickDrawSpeed = config.Bind<float>(retention, "Pistol Quick Draw Speed", 1f, new ConfigDescription("Animation speed when quick drawing the pistol (double tap). Boosted by the higher of Pistol or Revolver Skill. 1.5 is the Base Game Modifier.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 42, Browsable = true }));
+            RetentionQuickDrawSpeed = config.Bind<float>(retention, "Retention Quick Draw Speed Modifier", 1.2f, new ConfigDescription("Multiplier Applied To The Pistol's Quick Draw Speed When The Primary Weapon Stays In Your Left Hand. 1 = No Change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 41, Browsable = true }));
+            RetentionSprintPosition = config.Bind<Vector3>(retention, "Sprint Carry Position", new Vector3(-0.02f, -0.26f, 0.28f), new ConfigDescription("Left Hand Position While Sprinting With The Weapon, In Metres From The Left Shoulder. X = Right, Y = Up, Z = Forward.", null, new ConfigurationManagerAttributes { Order = 20, IsAdvanced = true, Browsable = true }));
+            RetentionSprintRotation = config.Bind<Vector3>(retention, "Sprint Carry Rotation", new Vector3(-45f, 15f, 10f), new ConfigDescription("Weapon Rotation While Sprinting With It. X = Muzzle Down, Y = Muzzle Right, Z = Tilt Left.", null, new ConfigurationManagerAttributes { Order = 10, IsAdvanced = true, Browsable = true }));
+            PistolRetentionWalkSpeed = config.Bind<float>(retention, "Pistol Retention Walk Speed Modifier", 0.9f, new ConfigDescription("Multiplier Applied To Walk Speed While The Primary Weapon Is Held In The Left Hand. Replaces The Normal Pistol Stance Modifier. 1 = No Change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 4, Browsable = true }));
+            PistolRetentionSprintSpeed = config.Bind<float>(retention, "Pistol Retention Sprint Speed Modifier", 0.88f, new ConfigDescription("Multiplier Applied To Sprint Speed While The Primary Weapon Is Held In The Left Hand. 1 = No Change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 3, Browsable = true }));
+            PistolRetentionSprintAccel = config.Bind<float>(retention, "Pistol Retention Sprint Accel Modifier", 0.81f, new ConfigDescription("Multiplier Applied To Sprint Acceleration While The Primary Weapon Is Held In The Left Hand. Replaces The Normal Pistol Stance Modifier. 1 = No Change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 2, Browsable = true }));
+            PistolRetentionHipfire = config.Bind<float>(retention, "Pistol Retention Hipfire Modifier", 1.5f, new ConfigDescription("Multiplier Applied To Hipfire Inaccuracy While The Primary Weapon Is Held In The Left Hand. Replaces The Normal Pistol Stance Bonus. 1 = No Change, Higher = Less Accurate.", new AcceptableValueRange<float>(0f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 1, Browsable = true }));
+            PistolRetentionAimSpeed = config.Bind<float>(retention, "Pistol Retention Aim Speed Modifier", 0.55f, new ConfigDescription("Multiplier Applied To The Speed Of Aiming In While The Primary Weapon Is Held In The Left Hand, With And Without The Alternative Aiming System. 1 = No Change.", new AcceptableValueRange<float>(0.1f, 5f), new ConfigurationManagerAttributes { ShowRangeAsPercent = false, Order = 0, Browsable = true }));
+
         }
     }
 }

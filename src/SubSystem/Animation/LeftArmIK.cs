@@ -2,7 +2,10 @@ using EFT;
 using HarmonyLib;
 using RootMotion.FinalIK;
 using StanceOverhaul.SubSystem.Aiming;
+using StanceOverhaul.SubSystem.Retention;
 using UnityEngine;
+using Pose = UnityEngine.Pose;
+using static StanceOverhaul.Plugin;
 
 namespace StanceOverhaul.SubSystem.Animator
 {
@@ -28,9 +31,72 @@ namespace StanceOverhaul.SubSystem.Animator
         private Vector3 _lastBendDirLocal; // torso space, so turning doesn't count as swinging
         private int _lastBendFrame = -10;
 
+        // On a weapon swap EFT takes the upper arm from the new weapon's rig in one frame, and the body animation behind the
+        // forearm changes too. Both are eased over from where they were, or the elbow pops and the wrist twists.
+        // Rotation counts as much as position: the solver only points the arm at the hand and keeps the roll it had.
+        private const float SwapBlendTime = 0.3f;
+        private const float SwapElbowSwingSpeed = 180f; // deg/s, right after a swap
+
+        private Transform? _shoulderRig;
+        private float _swapTime = SwapBlendTime;
+        private int _lastShoulderFrame = -10;
+        private Pose _shoulder; // view space
+        private Pose _shoulderFrom;
+        private Quaternion _forearm; // before the solve, relative to the upper arm
+        private Quaternion _forearmFrom;
+
+        private float SwapBlend => Mathf.SmoothStep(0f, 1f, _swapTime / SwapBlendTime);
+
         public LeftArmIK(WeaponOffsetAnimator weaponOffsetAnimator)
         {
             _weaponOffsetAnimator = weaponOffsetAnimator;
+        }
+
+        /// <summary>
+        /// Runs after EFT has placed the shoulders and before anything reads them.
+        /// </summary>
+        public void SmoothWeaponSwap(Player? player, float dt)
+        {
+            if (player == null) return;
+
+            MovementContext movement = player.MovementContext;
+            PlayerBones bones = player.PlayerBones;
+            Transform rig = bones.Shoulders_Anim[0];
+            if (rig == null || movement.IsInMountedState || movement.StationaryWeapon != null)
+                return;
+
+            Transform shoulder = bones.Shoulders[0];
+            Transform forearm = _limbsRef(player)[0].solver.bone2.transform;
+            Pose view = new Pose(bones.Ribcage.Original.position, player.HandsRotation);
+
+            bool hasRecentPose = _lastShoulderFrame >= Time.frameCount - 1;
+            if (!hasRecentPose)
+            {
+                _swapTime = SwapBlendTime;
+            }
+            else if (rig != _shoulderRig || StanceControllerInstance.RetentionInstance.IsWaitingForWeapon)
+            {
+                // restarting every frame while waiting keeps the arm where it is
+                _swapTime = 0f;
+                _shoulderFrom = _shoulder;
+                _forearmFrom = _forearm;
+            }
+
+            _shoulder = PoseMath.RelativeTo(view, PoseMath.Of(shoulder));
+            _forearm = forearm.localRotation;
+
+            if (_swapTime < SwapBlendTime)
+            {
+                _shoulder = PoseMath.Lerp(_shoulderFrom, _shoulder, SwapBlend);
+                _forearm = Quaternion.Slerp(_forearmFrom, _forearm, SwapBlend);
+                Pose world = PoseMath.Combine(view, _shoulder);
+                shoulder.SetPositionAndRotation(world.position, world.rotation);
+                forearm.localRotation = _forearm;
+                _swapTime += dt;
+            }
+
+            _shoulderRig = rig;
+            _lastShoulderFrame = Time.frameCount;
         }
 
         public void Apply(Player player, float curveWeight)
@@ -153,7 +219,7 @@ namespace StanceOverhaul.SubSystem.Animator
             else
             {
                 previous.Normalize();
-                float maxStep = MaxElbowSwingSpeed * Time.deltaTime;
+                float maxStep = Mathf.Lerp(SwapElbowSwingSpeed, MaxElbowSwingSpeed, SwapBlend) * Time.deltaTime;
                 result = SwingAroundArm(previous, arm, Mathf.Clamp(Vector3.SignedAngle(previous, desired, arm), -maxStep, maxStep));
             }
 
@@ -170,6 +236,8 @@ namespace StanceOverhaul.SubSystem.Animator
         {
             // hand is on a door, compass etc., moving the gun won't bring it closer
             if (player.LeftHandInteractionTarget != null && player.ThirdIkWeight.Value > 0f) return;
+            // or it's on a retained weapon, which isn't attached to the gun
+            if (StanceControllerInstance.RetentionInstance.IsActive) return;
             if (solver.IKPositionWeight <= 0f) return;
 
             Transform root = player.ProceduralWeaponAnimation.HandsContainer.WeaponRootAnim;

@@ -27,7 +27,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
     //                                   left shoulder was put on by a full left lean, and what to go back to when it ends
     //
     //   Suppressors  aiming (plus a short settle delay, only for stances without IStance.DoesNotCancelOnAds),
-    //                a reload that pauses the stance, an item in hand.
+    //                a reload that pauses the stance, an item in hand, a weapon retained in the left hand.
     //                While one applies, the stance is put away but the intent is left alone.
     //
     // Every event edits intent and/or a suppressor and then calls Reconcile(), the only method that talks to
@@ -117,6 +117,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
             StanceEvents.OnStanceReloadReset += OnReloadFinished;
             StanceEvents.OnTransformsInit += OnWeaponInit;
             StanceEvents.OnStationaryWeaponOperated += OnStationaryWeaponOperated;
+            StanceEvents.OnWeaponRetentionChanged += Reconcile;
             PlayerEvents.OnMountedStateChanged += OnMountedStateChanged;
             WeaponStateInstance.OnTreatAsPistolChanged += OnWeaponClassChanged;
             // TODO: StanceInputEvents.ToggleMelee
@@ -146,6 +147,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
             StanceEvents.OnStanceReloadReset -= OnReloadFinished;
             StanceEvents.OnTransformsInit -= OnWeaponInit;
             StanceEvents.OnStationaryWeaponOperated -= OnStationaryWeaponOperated;
+            StanceEvents.OnWeaponRetentionChanged -= Reconcile;
             PlayerEvents.OnMountedStateChanged -= OnMountedStateChanged;
             WeaponStateInstance.OnTreatAsPistolChanged -= OnWeaponClassChanged;
         }
@@ -156,7 +158,9 @@ namespace StanceOverhaul.SubSystem.StanceInput
         // Null = no default. To make a rifle default (e.g. low ready) later, return it here under a config
         // check, nothing else needs to change.
         private static IStance? DefaultStance =>
-            WeaponStateInstance.TreatAsPistol ? StanceControllerInstance.PistolCompress : null;
+            !WeaponStateInstance.TreatAsPistol ? null :
+            StanceControllerInstance.RetentionInstance.IsActive ? StanceControllerInstance.PistolRetention :
+            StanceControllerInstance.PistolCompress;
 
         // Aiming, including the short settle window after it ends.
         private bool IsAimSuppressing => _isAiming || _aimSettleTimer > 0f;
@@ -164,6 +168,10 @@ namespace StanceOverhaul.SubSystem.StanceInput
         private bool IsSuppressed(IStance stance)
         {
             if (_itemInHand || _reloadPausesStance || PlayerStateInstance.IsMounting || PlayerStateInstance.IsUsingStationaryWeapon)
+                return true;
+
+            // the other stances are two-handed
+            if (StanceControllerInstance.RetentionInstance.IsActive && stance != StanceControllerInstance.PistolRetention)
                 return true;
 
             // Stances compatible with ADS (left shoulder, active aim) are left alone by aiming,
@@ -224,7 +232,7 @@ namespace StanceOverhaul.SubSystem.StanceInput
                 // Not gated on the active stance: it doesn't report a paused incoming stance, which still has to go.
                 _stanceState.CancelAll();
             }
-            else if (active?.StanceType != wanted.StanceType)
+            else if (active != wanted) // not by type, the two pistol stances share one
             {
                 _stanceState.RequestStance(wanted);
             }

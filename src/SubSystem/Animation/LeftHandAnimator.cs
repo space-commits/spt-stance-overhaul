@@ -107,6 +107,7 @@ namespace StanceOverhaul.SubSystem.Animator
             StanceEvents.OnStanceEntered -= StanceRemoveLeftHand;
             StanceEvents.OnStanceExitedRef -= StanceAttachLeftHand;
             StanceEvents.OnPlayerLoadRef -= OnPlayerLoad;
+            PlayerEvents.OnWeaponSwap -= ResetLeftHand;
             PlayerEvents.OnSwappedFromItemToGun -= ResetLeftHand;
             PlayerEvents.OnSwappedFromGunToItem -= ResetLeftHand;
             StanceEvents.OnTransformsInit -= ResetLeftHand;

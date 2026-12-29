@@ -305,9 +305,14 @@ namespace StanceOverhaul.State
         {
             StanceSlot? slot = AimSpeedSlot;
             float aimSpeedModifier = AimStateInstance.IsAiming && slot != null ? slot.EvaluateAimSpeed() : 1f;
+            aimSpeedModifier *= AimInSpeedBonus;
 
             StanceControllerInstance.PwaAimSpeed = StanceControllerInstance.PwaOriginalAimSpeed * aimSpeedModifier;
         }
+
+        // only aiming in: EFT's own aim out mostly ignores aim speed, so it would only slow alt aim's return
+        private float AimInSpeedBonus =>
+            AimStateInstance.IsAiming ? StanceUtils.GetBonusStance(ActiveStance)?.AimSpeedBonus ?? 1f : 1f;
 
         private StanceSlot? AimSpeedSlot => _incoming != null && _incomingPaused == false ? _incoming : PrimarySlot;
 
@@ -317,9 +322,9 @@ namespace StanceOverhaul.State
             get
             {
                 StanceSlot? slot = AimSpeedSlot;
-                if (slot == null) return 1f;
+                if (slot == null) return AimInSpeedBonus;
 
-                return AimStateInstance.IsAiming ? slot.EvaluateAltAimSpeed() : slot.EvaluateAltAimReturnSpeed();
+                return AimStateInstance.IsAiming ? slot.EvaluateAltAimSpeed() * AimInSpeedBonus : slot.EvaluateAltAimReturnSpeed();
             }
         }
 

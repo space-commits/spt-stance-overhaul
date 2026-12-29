@@ -15,8 +15,15 @@ namespace StanceOverhaul.Stances
         public virtual EStanceStaminaType StaminaMode => EStanceStaminaType.Neutral;
         public virtual float StaminaRate => 0f;
         public virtual float WalkSpeedBonus => 1f;
+        public virtual float SprintSpeedBonus => 1f;
         public virtual float SprintAccelBonus => 1f;
         public virtual float HipfireBonus => 1f;
+
+        /// <summary>
+        /// Multiplier on aiming in, for both alt aim and EFT's own. Only matters for stances whose effects apply while aiming.
+        /// </summary>
+        public virtual float AimSpeedBonus => 1f;
+
         public virtual bool CanDoTacSprint => false;
         public virtual bool RememberStance => false;
         public virtual float StanceHitShoulderThreshold => 0.1f;

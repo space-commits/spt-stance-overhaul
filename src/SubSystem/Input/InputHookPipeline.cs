@@ -53,6 +53,21 @@ namespace StanceOverhaul.Controllers.PatchHooks
                 case ECommand.ScrollNext:
                 case ECommand.ScrollPrevious:
                     return ShouldVetoScrollInput();
+                case ECommand.SelectSecondaryWeapon:
+                case ECommand.QuickSelectSecondaryWeapon:
+                    return StanceControllerInstance?.RetentionInstance?.TryPutAway() == true;
+                case ECommand.ReloadWeapon:
+                case ECommand.QuickReloadWeapon:
+                case ECommand.CheckAmmo:
+                case ECommand.CheckChamber:
+                case ECommand.CheckFireMode:
+                case ECommand.ChangeWeaponMode:
+                case ECommand.ForceAutoWeaponMode:
+                case ECommand.UnloadMagazine:
+                case ECommand.ChamberUnload:
+                case ECommand.ExamineWeapon:
+                case ECommand.FoldStock:
+                    return StanceControllerInstance?.RetentionInstance?.TryPostpone(ctx.Command) == true;
                 default:
                     return false;
             }
@@ -97,6 +112,9 @@ namespace StanceOverhaul.Controllers.PatchHooks
         {
             // Not a fire attempt from a stance: it must not drop the stance or queue a shot
             if (StanceSelectionWheel.IsOpen)
+                return true;
+
+            if (StanceControllerInstance?.RetentionInstance?.BlocksFiring == true)
                 return true;
 
             bool isInStanceThatCanBlockFiring = StanceControllerInstance?.CurrentStance?.BlocksFiring == true;

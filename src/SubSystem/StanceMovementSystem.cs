@@ -23,6 +23,7 @@ namespace StanceOverhaul.SubSystem
             StanceEvents.OnStanceExited += OnStanceExited;
             StanceEvents.OnTacSprintStarted += OnExternalStateChange;
             StanceEvents.OnTacSprintEnded += OnExternalStateChange;
+            StanceEvents.OnWeaponRetentionChanged += OnExternalStateChange;
             RealismCommonLib.Events.PlayerEvents.OnWeaponEquipped += OnExternalStateChange;
             RealismCommonLib.Events.PlayerEvents.AimStateChanged += OnExternalStateChange;
             // EFT overwrites SprintAcceleration and PreSprintAcceleration when it recalculates weight, re-apply the bonuses
@@ -40,6 +41,7 @@ namespace StanceOverhaul.SubSystem
             StanceEvents.OnStanceExited -= OnStanceExited;
             StanceEvents.OnTacSprintStarted -= OnExternalStateChange;
             StanceEvents.OnTacSprintEnded -= OnExternalStateChange;
+            StanceEvents.OnWeaponRetentionChanged -= OnExternalStateChange;
             RealismCommonLib.Events.PlayerEvents.OnWeaponEquipped -= OnExternalStateChange;
             RealismCommonLib.Events.PlayerEvents.AimStateChanged -= OnExternalStateChange;
             RealismCommonLib.Events.PlayerEvents.OnWeightUpdated -= OnExternalStateChange;
@@ -68,7 +70,7 @@ namespace StanceOverhaul.SubSystem
             stance = StanceUtils.GetBonusStance(stance);
             if (stance == null)
             {
-                OnStanceExited();
+                ResetBonuses();
                 return;
             }
 
@@ -88,7 +90,8 @@ namespace StanceOverhaul.SubSystem
 
             _walkSpeed.Multiplier = stanceSpeedChanges ? stance.WalkSpeedBonus : 1f;
 
-            _sprintSpeed.Multiplier = StanceControllerInstance.IsDoingTacSprint ? PluginConfig.TacSprintSpeedBonus.Value : 1f;
+            float tacSprintSpeedBonus = StanceControllerInstance.IsDoingTacSprint ? PluginConfig.TacSprintSpeedBonus.Value : 1f;
+            _sprintSpeed.Multiplier = tacSprintSpeedBonus * (stanceSpeedChanges ? stance.SprintSpeedBonus : 1f);
 
             //ModLogger.LogWarning($"WalkSpeedBonus={stance.WalkSpeedBonus}, SprintAccelBonus={stance.SprintAccelBonus}, IsDoingTacSprint={StanceControllerInstance.IsDoingTacSprint}, TacSprintAccelBonus={tacSprintAccelBonus}, TacSprintSpeedBonus={PluginConfig.TacSprintSpeedBonus.Value}");
 
@@ -98,7 +101,13 @@ namespace StanceOverhaul.SubSystem
             //_sprintSpeed.Multiplier = IsDoingTacSprint ? TAC_SPRINT_SPEED_BONUS * (1f + PlayerStateInstance.Player.Skills.EnduranceBuffRestoration.Value) : 1f;
         }
 
+        // still goes through GetBonusStance, the retention debuffs outlive their stance
         private void OnStanceExited()
+        {
+            OnStanceEntered(null);
+        }
+
+        private void ResetBonuses()
         {
             var physical = PlayerStateInstance.Player?.Physical;
             if (physical == null) return;
