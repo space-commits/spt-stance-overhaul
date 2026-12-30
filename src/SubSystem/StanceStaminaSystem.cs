@@ -23,7 +23,7 @@ public class StanceStaminaSystem : ISubSystem
 
     private EStanceStaminaType _stanceStaminaMode = EStanceStaminaType.Neutral;
 
-    // highest arm stamina since a weapon was retained in the left hand
+    // highest arm stamina since the weapon was retained
     private float _retainedArmStamina = 0f;
 
     // Positive = regen pts/sec, negative = drain pts/sec, 0 = do nothing.
@@ -220,8 +220,7 @@ public class StanceStaminaSystem : ISubSystem
         var physical = PlayerStateInstance.Player?.Physical;
         if (physical == null) return;
 
-        // Arm stamina doesn't drain or regenerate while a weapon is retained. The clamp undoes the base game's own drain,
-        // like aiming, but lets something like a stim still raise it
+        // Frozen while a weapon is retained. Max undoes EFT's own drain but lets a stim raise it
         if (StanceControllerInstance.RetentionInstance.IsActive)
         {
             _retainedArmStamina = Mathf.Max(_retainedArmStamina, physical.HandsStamina.Current);

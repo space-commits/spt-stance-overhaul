@@ -101,7 +101,7 @@ namespace StanceOverhaul.SubSystem
             //_sprintSpeed.Multiplier = IsDoingTacSprint ? TAC_SPRINT_SPEED_BONUS * (1f + PlayerStateInstance.Player.Skills.EnduranceBuffRestoration.Value) : 1f;
         }
 
-        // still goes through GetBonusStance, the retention debuffs outlive their stance
+        // GetBonusStance still returns the retention debuffs without a stance
         private void OnStanceExited()
         {
             OnStanceEntered(null);

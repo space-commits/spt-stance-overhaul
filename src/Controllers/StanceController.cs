@@ -347,6 +347,7 @@ namespace StanceOverhaul.Controllers
         public StanceInputListener InputListenerInstance => _inputListener;
         public AdsAnimator AdsAnimatorInstance => _adsAnimator;
         public WeaponRetentionSystem RetentionInstance => _retentionSystem;
+        public WeaponDrawSpeedSystem DrawSpeedInstance => _drawSpeedSystem;
         public bool IsDoingTacSprint => _tacSprintSystem.IsDoingTacSprint;
 
         // never while aiming, for any stance, so a hipfire bonus can't leak into ADS

@@ -10,14 +10,13 @@ using Pose = UnityEngine.Pose;
 namespace StanceOverhaul.SubSystem.Retention
 {
     /// <summary>
-    /// A model of a weapon that isn't in hands, for show only: no animator, colliders or shooting.
-    /// EFT can only hold one item, so this is what stays visible in the left hand. Its lasers and lights stay on.
+    /// The weapon shown in the left hand. Just a model, without animator, colliders or shooting. Lasers and lights work.
     /// </summary>
     internal class RetainedWeaponModel
     {
         private readonly GameObject _model;
         private readonly Transform _view;   // placed where EFT places the item in hands
-        private readonly Transform _weapon; // the weapon bone, relative to the view
+        private readonly Transform _weapon; // the weapon bone
         private readonly List<Collider> _disabledColliders = new List<Collider>();
 
         private UnityEngine.Animator? _disabledAnimator;
@@ -39,7 +38,7 @@ namespace StanceOverhaul.SubSystem.Retention
         /// </summary>
         public static RetainedWeaponModel? Create(Player player, Weapon weapon)
         {
-            // the weapon is in hands, so its bundles are loaded and this doesn't have to be async
+            // the bundles are already loaded, so this doesn't have to be async
             GameObject model = Singleton<ObjectsFactory>.Instance.CreateItem(weapon, false);
             if (model == null) return null;
 
@@ -73,12 +72,11 @@ namespace StanceOverhaul.SubSystem.Retention
             }
 
             TacticalDevices = model.GetComponentsInChildren<TacticalComboVisualController>(true);
-            // LaserBeamFovShearPatch only corrects the local player's lasers, and EFT only marks those when they're toggled.
-            // It can stay on in the pool: another player's weapon isn't squashed, so there's nothing to correct
+            // LaserBeamFovShearPatch only corrects the local player's lasers, and EFT only sets the owner when they're toggled
             foreach (LaserBeam laser in model.GetComponentsInChildren<LaserBeam>(true))
                 laser.SetOwner(true);
 
-            // same layers EFT gives the weapon in hands
+            // same as the weapon in hands
             TransformTools.SetLayersRecursively<MeshRenderer>(model, LayerMask.NameToLayer("Player"), "Shells");
             model.SetActive(true);
         }
@@ -104,7 +102,7 @@ namespace StanceOverhaul.SubSystem.Retention
             return links != null ? links.GetTransformOutOfRangeSafe(bone) : null;
         }
 
-        // picks the same grip EFT does for the weapon in hands (Player.UpdateFirstPersonGrip)
+        // same pick as Player.UpdateFirstPersonGrip
         private bool FindLeftGrip(Player player)
         {
             _leftGrip = _model.GetComponentsInChildren<GripPose>()
@@ -128,7 +126,7 @@ namespace StanceOverhaul.SubSystem.Retention
             return true;
         }
 
-        // HandPoser reads one entry per finger bone and would throw every frame on a grip with fewer
+        // HandPoser throws if the grip has fewer entries than the hand has bones
         private bool CanPoseFingers(HandPoser hand)
         {
             int entries = _leftGrip.IsCached ? _leftGrip.Fingers?.Length ?? 0 : _leftGrip.GetComponentsInChildren<Transform>().Length;
@@ -144,8 +142,7 @@ namespace StanceOverhaul.SubSystem.Retention
         }
 
         /// <summary>
-        /// EFT squashes the arms and the weapon in hands along the view axis, depending on FOV.
-        /// Without the same squash the hand wouldn't line up with the grip on screen.
+        /// EFT squashes the arms along the view axis depending on FOV, the model needs the same to line up with the hand.
         /// </summary>
         public void ApplyFovSquash(float scale)
         {
@@ -178,14 +175,14 @@ namespace StanceOverhaul.SubSystem.Retention
 
             if (_fallbackGrip != null)
             {
-                // Destroy waits for the end of the frame, by then the model may be in use again
+                // Destroy is delayed, the model could be in use again by then
                 _fallbackGrip.transform.SetParent(null, false);
                 Object.Destroy(_fallbackGrip);
             }
 
             if (_model != null)
             {
-                // the model goes back to EFT's pool and gets reused, so undo everything done to it
+                // it goes back to EFT's pool, so undo our changes
                 foreach (Collider collider in _disabledColliders)
                 {
                     if (collider != null)

@@ -48,8 +48,17 @@ public class StatsSystem : ISubSystem
     private const float AimSwayStrengthModifier = 0.05f;
     private const float AimSwayDurationWeightExponent = 1.3f;
     private const float AimSwayDurationModifier = 0.05f;
-    // share of the one-handed penalties that an elite skill takes off
+    // penalty reduction at elite skill
     private const float MaxOneHandedReduction = 0.5f;
+    // effective weights where the retention settings apply as they are
+    private const float RetentionReferenceWeight = 2.8f;
+    private const float PistolReferenceWeight = 0.8f;
+    // 0 = weight doesn't matter, 1 = proportional
+    public const float OneHandedHipfireWeightExponent = 0.65f;
+    public const float OneHandedAimSpeedWeightExponent = 0.32f;
+    public const float OneHandedSwayWeightExponent = 0.65f;
+    private const float DrawSpeedWeightModifier = 3f;
+    private const float DrawSpeedSoftness = 0.3f;
 
     //weight has less of a contribution beyond this point, flattens the curve on the upper end
     private const float AimSwayUpperThreshold = 6f;
@@ -274,14 +283,48 @@ public class StatsSystem : ISubSystem
         return threshold + softness * Mathf.Log(1f + (weight - threshold) / softness);
     }
 
+    // 1 = at the reference weight, 2 = twice as heavy
+    public float RetainedWeightFactor => EffectiveWeaponWeight / RetentionReferenceWeight;
+    public float PistolWeightFactor => EffectiveWeaponWeight / PistolReferenceWeight;
+
+    // 1 at the reference weight, lower for heavier pistols
+    public float PistolDrawSpeedModifier
+    {
+        get
+        {
+            float weight = SoftCapWeight(EffectiveWeaponWeight, PistolReferenceWeight, DrawSpeedSoftness);
+            return (1f + PistolReferenceWeight * DrawSpeedWeightModifier) / (1f + weight * DrawSpeedWeightModifier);
+        }
+    }
+
     /// <summary>
-    /// Multiplier for something that's worse with the pistol in one hand. The penalty is in full at skill level 0
-    /// (1 = twice as bad) and drops linearly to half of that at elite.
+    /// The higher of Pistols and Revolvers.
     /// </summary>
-    public static float GetOneHandedPenalty(float basePenalty, float skillLevel)
+    public static float HandgunSkillLevel
+    {
+        get
+        {
+            SkillManager skills = PlayerStateInstance.Player.Skills;
+            return Mathf.Max(skills.Pistol.SummaryLevel, skills.Revolver.SummaryLevel);
+        }
+    }
+
+    /// <summary>
+    /// Multiplier for one-handed pistol use, 1 = twice as bad. Halved at elite skill.
+    /// </summary>
+    public static float GetOneHandedPenalty(float basePenalty, float skillLevel, float weightFactor = 1f)
     {
         float skillFactor = Mathf.Clamp01(skillLevel / 51f);
-        return 1f + basePenalty * (1f - MaxOneHandedReduction * skillFactor);
+        // settings can also make it a bonus
+        return Mathf.Max(1f + basePenalty * (1f - MaxOneHandedReduction * skillFactor) * weightFactor, 0.1f);
+    }
+
+    /// <summary>
+    /// Same for speeds. Scales the time it takes, so a heavy gun can't bring it to 0.
+    /// </summary>
+    public static float GetOneHandedSpeed(float speedModifier, float skillLevel, float weightFactor)
+    {
+        return 1f / GetOneHandedPenalty(1f / speedModifier - 1f, skillLevel, weightFactor);
     }
 
     public float GetWeaponOffset()

@@ -10,7 +10,7 @@ public static class StanceUtils
     /// <summary>
     /// The stance whose stamina, movement and reload effects apply right now: null while aiming
     /// if the stance suspends them during ADS (IStance.SuspendsBonusesWhileAiming), otherwise the stance itself.
-    /// Always Pistol Retention while a weapon is retained: aiming ends the stance, but not its debuffs.
+    /// Always Pistol Retention while a weapon is retained, its debuffs stay on while aiming.
     /// </summary>
     public static IStance? GetBonusStance(IStance? stance)
     {

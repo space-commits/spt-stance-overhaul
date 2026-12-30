@@ -9,12 +9,12 @@ using static StanceOverhaul.Plugin;
 namespace StanceOverhaul.SubSystem.Retention
 {
     /// <summary>
-    /// Where the weapon is held, without any motion: the two values the springs work on.
+    /// Where the weapon is held, without any motion.
     /// </summary>
     internal readonly struct HeldPlacement
     {
         public readonly Vector3 Hand; // left hand grip, view space
-        public readonly Vector3 Turn; // away from pointing straight ahead, see PoseMath.ToTurn
+        public readonly Vector3 Turn; // from pointing straight ahead, see PoseMath.ToTurn
 
         public HeldPlacement(Vector3 hand, Vector3 turn)
         {
@@ -33,19 +33,18 @@ namespace StanceOverhaul.SubSystem.Retention
     }
 
     /// <summary>
-    /// Moves the retained weapon. One pair of springs carries it from place to place, tuned like the stance springs.
-    /// The others give it its own breathing, bob, inertia and sway: clones of EFT's hands springs, fed with the same input
-    /// every tick, so the motion is EFT's but keeps running on its own when the pistol takes over.
+    /// Moves the retained weapon. _hand and _turn take it from place to place, like the stance springs.
+    /// The rest are copies of EFT's hands springs with the same input, for breathing, bob, inertia and sway.
     /// </summary>
     internal class RetainedWeaponRig
     {
         private static readonly AccessTools.FieldRef<ProceduralWeaponAnimation, float> _displacementStrengthRef =
             AccessTools.FieldRefAccess<ProceduralWeaponAnimation, float>("_displacementStr");
 
-        // turns the weapon bone's axes (barrel = -Y, up = +Z) so the weapon points straight ahead and upright in view space
+        // weapon bone axes (barrel = -Y, up = +Z) to straight ahead and upright
         private static readonly Quaternion LevelRotation = Quaternion.LookRotation(Vector3.up, Vector3.back);
 
-        // the heaviest weapon that can be retained swings back at this fraction of the normal speed
+        // return speed multiplier at the weight limit
         private const float HeaviestReturnSpeed = 0.6f;
 
         private readonly InterpolatedSpring _hand;
@@ -59,15 +58,15 @@ namespace StanceOverhaul.SubSystem.Retention
         private readonly Vector3 _swayFactors;
         private readonly float _displacementStrength;
 
-        // the springs work in the space of the weapon root's parent, this takes them to view space
+        // weapon root's parent space (what the springs work in) to view space
         private readonly Quaternion _springSpace;
         private readonly Vector3 _pivot;
 
         /// <summary>
-        /// Create it while the weapon is still in hands, everything is seeded from its stats and current motion.
+        /// Create it while the weapon is still in hands, it copies the current motion.
         /// </summary>
         /// <param name="weapon">Where the weapon is now, in view space.</param>
-        /// <param name="pivot">Left hand grip, relative to the weapon bone. The weapon swings around the hand holding it.</param>
+        /// <param name="pivot">Left hand grip, relative to the weapon bone.</param>
         /// <param name="weightFactor">0 = weightless, 1 = as heavy as retention allows.</param>
         public RetainedWeaponRig(ProceduralWeaponAnimation pwa, Quaternion viewRotation, Pose weapon, Vector3 pivot, float weightFactor)
         {
@@ -110,7 +109,7 @@ namespace StanceOverhaul.SubSystem.Retention
             });
         }
 
-        // Zero is where EFT puts its own fixed offsets, the retained pose replaces those so only the movement around it is kept
+        // drops Zero, that's EFT's fixed offset for the weapon in hands
         private static InterpolatedSpring CloneSpring(Spring source, float returnSpeed)
         {
             Spring clone = Cloner.ShallowClone(source);
@@ -122,9 +121,6 @@ namespace StanceOverhaul.SubSystem.Retention
 
         // ================= Holding =================
 
-        /// <summary>
-        /// Where the springs are pulling the weapon.
-        /// </summary>
         public HeldPlacement Goal
         {
             get => new HeldPlacement(_hand.Zero, _turn.Zero);
@@ -138,7 +134,7 @@ namespace StanceOverhaul.SubSystem.Retention
         public float DistanceToGoal => Vector3.Distance(_hand.Current, _hand.Zero);
 
         /// <summary>
-        /// The goal is reached and something else holds the weapon now. The springs only swing out, see AddSwingOut.
+        /// The real weapon takes over, the springs only swing out from here (AddSwingOut).
         /// </summary>
         public void StartSwingOut()
         {
@@ -147,7 +143,7 @@ namespace StanceOverhaul.SubSystem.Retention
         }
 
         /// <summary>
-        /// Call once per frame. Counts physics ticks itself, EFT stops its hands springs while there's no gun set up.
+        /// Call once per frame. Counts its own physics ticks, EFT's stop while there's no gun set up.
         /// </summary>
         public void TickHold()
         {
@@ -161,7 +157,7 @@ namespace StanceOverhaul.SubSystem.Retention
         }
 
         /// <summary>
-        /// The placement that ends up at this weapon pose once the current motion is added.
+        /// Inverse of ToPose, takes the current motion off.
         /// </summary>
         public HeldPlacement ToPlacement(Pose weapon)
         {
@@ -171,7 +167,7 @@ namespace StanceOverhaul.SubSystem.Retention
         }
 
         /// <summary>
-        /// Where the weapon is now, motion included. View space.
+        /// View space, motion included.
         /// </summary>
         public Pose GetWeaponPose()
         {
@@ -179,7 +175,7 @@ namespace StanceOverhaul.SubSystem.Retention
         }
 
         /// <summary>
-        /// Adds what's left of the springs' movement to a weapon that already has its own motion. View space.
+        /// Adds what's left of the move to the real weapon's pose. View space.
         /// </summary>
         public Pose AddSwingOut(Pose weapon)
         {
@@ -220,7 +216,7 @@ namespace StanceOverhaul.SubSystem.Retention
             _rotation.Zero = new Vector3(0f, pwa.RotationZeroSum.y, 0f);
         }
 
-        // same sum and rotation order EFT uses for the weapon in hands
+        // same sum and rotation order as EFT
         private Quaternion GetSwing()
         {
             Vector3 sway = _sway.Value;

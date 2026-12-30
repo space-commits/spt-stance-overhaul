@@ -23,7 +23,7 @@ namespace StanceOverhaul.SubSystem.Animator
     }
 
     /// <summary>
-    /// Alt aim only. Owns two things the patches call into directly:
+    /// Alt aim only, except that anything can use the kick springs through Kick. Owns two things the patches call into directly:
     /// - the ADS kick: a recoil-like kick near the end of ADS in, as the stock seats. Two impulse-only springs with the stance springs' tuning,
     ///   applied by hand right after EFT's recoil step (PostRecoilPosePatch -> ApplyAdsKickToPose) the same way EFT applies hand recoil,
     ///   so alt aim treats the kick as recoil;
@@ -204,8 +204,7 @@ namespace StanceOverhaul.SubSystem.Animator
             }
 
             float progress = _aimSystem.AdsProgress;
-            var stats = StanceControllerInstance.StatsHandlerInstance;
-            float threshold = WeaponStateInstance.TreatAsPistol ? CurrentProfile.Threshold : stats.GetAdsKickThreshold(CurrentProfile.Threshold);
+            float threshold = WeaponStateInstance.TreatAsPistol ? CurrentProfile.Threshold : StanceControllerInstance.StatsHandlerInstance.GetAdsKickThreshold(CurrentProfile.Threshold);
 
             // progress only rises while aiming, so this fires once per ADS in. Rearms after ADS out once the gun is back below the kick point
             if (!pwa.IsAiming && progress < threshold)
@@ -221,12 +220,21 @@ namespace StanceOverhaul.SubSystem.Animator
 
             // no stock to seat into the shoulder (pistols, folded stocks), so no position kick
             Vector3 position = WeaponStateInstance.HasShoulderContact ? CurrentProfile.Position : Vector3.zero;
+            Kick(pwa, CurrentProfile.Rotation, position);
+        }
+
+        /// <summary>
+        /// One push on the kick springs. Axes and units as in AdsKickProfile.
+        /// </summary>
+        public void Kick(ProceduralWeaponAnimation pwa, Vector3 rotation, Vector3 position)
+        {
+            var stats = StanceControllerInstance.StatsHandlerInstance;
 
             // lighter, higher-ergo guns kick less
             Vector3 rotationKick = new Vector3(
-                stats.GetAdsKickModifier(CurrentProfile.Rotation.x),
-                stats.GetAdsKickModifier(CurrentProfile.Rotation.y),
-                stats.GetAdsKickModifier(CurrentProfile.Rotation.z));
+                stats.GetAdsKickModifier(rotation.x),
+                stats.GetAdsKickModifier(rotation.y),
+                stats.GetAdsKickModifier(rotation.z));
             Vector3 positionKick = new Vector3(
                 stats.GetAdsKickModifier(position.x),
                 stats.GetAdsKickModifier(position.y),

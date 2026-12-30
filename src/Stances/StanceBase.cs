@@ -20,7 +20,7 @@ namespace StanceOverhaul.Stances
         public virtual float HipfireBonus => 1f;
 
         /// <summary>
-        /// Multiplier on aiming in, for both alt aim and EFT's own. Only matters for stances whose effects apply while aiming.
+        /// Multiplier on aiming in, for alt aim and EFT's own. Only for stances whose bonuses apply while aiming.
         /// </summary>
         public virtual float AimSpeedBonus => 1f;
 

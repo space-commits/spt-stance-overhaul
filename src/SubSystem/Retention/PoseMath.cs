@@ -10,7 +10,7 @@ namespace StanceOverhaul.SubSystem.Retention
             return new Pose(Vector3.Lerp(from.position, to.position, t), Quaternion.Slerp(from.rotation, to.rotation, t));
         }
 
-        // child is relative to parent, the result is in the space parent is in
+        // child is relative to parent
         public static Pose Combine(Pose parent, Pose child)
         {
             return new Pose(parent.position + parent.rotation * child.position, parent.rotation * child.rotation);
@@ -27,13 +27,13 @@ namespace StanceOverhaul.SubSystem.Retention
             return new Pose(transform.position, transform.rotation);
         }
 
-        // A rotation as axis * degrees. Unlike euler angles it can go on a spring without wrapping or gimbal lock
+        // axis * degrees, springs can't use euler angles because those wrap
         public static Vector3 ToTurn(Quaternion rotation)
         {
             rotation.ToAngleAxis(out float angle, out Vector3 axis);
             if (angle > 180f)
                 angle -= 360f;
-            // there's no usable axis without a rotation
+            // no usable axis without a rotation
             return Mathf.Abs(angle) < 0.001f ? Vector3.zero : axis * angle;
         }
 

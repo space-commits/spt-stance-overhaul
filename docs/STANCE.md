@@ -243,11 +243,12 @@ A quick draw to the pistol (double tap) keeps the primary weapon in the left han
   - The raise aims at the real weapon's live pose. When the curve is done they trade places, and the real weapon takes over what the springs still have: how far off they are and their speed (`StartSwingOut`). `Settle` adds that to `WeaponRootAnim` before the hand IK, after `MoveGunToCamera`, so the hands follow. It stops after 1.5 s or when another item is in hands.
 - **Motion:** `RetainedWeaponRig` clones EFT's hands springs and sway spring, and gets the same input every tick through `SpringUpdatePatch`. Heavier weapons swing back slower.
 - **Lasers and lights** stay on. The copy is squashed with the arms in `FovSquashPatch`, before lasers are drawn, and gets the same direction fix as the weapon in hands. The real weapon's lasers and lights are off while it's hidden.
-- **One-handed aiming:** more look sway and breathing while aiming the pistol (`One-Handed Aim Sway`), through `StatsSystem.GetOneHandedPenalty`. Strength takes off up to half at elite.
-- **One-handed recoil:** the common lib's `StatModifiers.RecoilStrength` (`One-Handed Recoil`), same penalty method. The pistol's weapon skill takes off up to half at elite.
-- **Draw speed:** `WeaponDrawSpeedSystem` sets the common lib's `StatModifiers.DrawSpeed` for the gun in the holster. Putting the last gun away keeps EFT's speed.
-  - Normal draw: EFT's speed × `Pistol Draw Speed Modifier` (0.8).
-  - Quick draw: `Pistol Quick Draw Speed` (1.2, EFT uses 1.5) × skill (up to a third more at level 50) × `Retention Quick Draw Speed Modifier` (1.4) if the weapon is retained.
+- **One-handed aiming:** more look sway and breathing while aiming the pistol (`One-Handed Aim Sway`), through `StatsSystem.GetOneHandedPenalty`. It grows with the pistol's effective weight, and the higher of Pistols and Revolvers takes off up to half at elite.
+- **One-handed recoil:** the common lib's `StatModifiers.RecoilStrength` (`One-Handed Recoil`), same penalty method and skill, no weight.
+- **Draw speed:** `WeaponDrawSpeedSystem` sets the common lib's `StatModifiers.DrawSpeed` for the gun in the holster. Putting the last gun away keeps EFT's speed, except for guns without a real fast put-away (bolt-actions, break-action shotguns, AUGs): their quick put-away is sped up by 1.5 like the rest. `OnWeaponRemoveStarted` checks if the animator has the fast state at all, and if it does, `CheckPutAwaySpeed` reads its speed once it plays.
+  - Both draws are scaled by the pistol's effective weight (`StatsSystem.PistolDrawSpeedModifier`): the settings apply as they are at 0.8 kg, 1.5 kg draws at 0.76 of that and 0.5 kg at 1.36. Same formula as the other stats, with `SoftCapWeight` above 0.8 kg. `DrawSpeedWeightModifier` sets how much weight matters overall, `DrawSpeedSoftness` how much the weight above 0.8 kg counts (lower = less).
+  - Normal draw: EFT's speed × `Pistol Draw Speed Modifier` (0.8). EFT's speed has 0.8% per skill level in it.
+  - Quick draw: `Pistol Quick Draw Speed` (1, EFT uses 1.5) × skill (up to a third more at level 50) × `Retention Quick Draw Speed Modifier` (1.2) if the weapon is retained.
   - Skill is the higher of Pistols and Revolvers, for both kinds of draw and both kinds of handgun. Other guns in the holster use their own.
   - It also lifts EFT's one-second limit on a quick draw (`BoolHandlers.QuickDrawTimeLimit`) while retention is enabled.
   - It's still a quick draw to EFT, so its stamina cost and hand shake are unchanged.
@@ -257,14 +258,17 @@ A quick draw to the pistol (double tap) keeps the primary weapon in the left han
 - **No recoil on equip:** `EquipRecoilPatch` stops EFT playing a weapon's shot curves (gun and camera kick) each time it's equipped. This also covers every swap, not just retention.
 - **Left arm on a swap:** `LeftArmIK.SmoothWeaponSwap` eases the left upper arm (position and rotation) and the forearm's rotation over 0.3 s when the weapon rig changes, and the elbow swings slower until then. EFT switches the upper arm to the new weapon's rig in one frame, and the arm solver keeps the roll it had, so a jump in rotation twists the forearm even if the hand stays put. This runs for every weapon swap, not just retention. While going back to a retained weapon the arm is held where it was until the weapon's rig has settled (`IsWaitingForWeapon`), so the pistol's put-away and the skipped draw don't move it.
 - **Hands:** set in a postfix on `Player.IkProcess`, after EFT and the patrol left hand, so retention always wins.
+- **Push from the left hand:** when the weapon is gone and the hand is about to reach the pistol, `AdsAnimator.Kick` gives the pistol one push through the ADS kick springs. While aiming it also plays the ADS sound stances use; from the hip the change of stance already does.
 - **Manipulations** (reload, chamber check, fire mode...) are vetoed in `InputHookPipeline`, the weapon is put away, then the command is sent again. Lights, lasers, firing and aiming don't put it away.
 - **Compass:** `CompassRetentionPatch` holds it back, the weapon is put away, then the compass comes out. Same queue as the manipulations (`TryPostpone`).
-- **Also puts it away:** inventory, prone, mounting, stationary weapons, vaulting, any other item in hands.
-- **Falls back to the vanilla quick draw:** effective weight over the limit (6 kg, `StatsSystem.EffectiveWeaponWeight`, so ergonomics and strength count), empty pistol chamber, weapon not in a primary slot.
+- **Also puts it away:** inventory, prone, mounting, stationary weapons, vaulting, an injured arm, any other item in hands.
+- **Falls back to the vanilla quick draw:** effective weight over the limit (6 kg, `StatsSystem.EffectiveWeaponWeight`, so ergonomics and strength count), a pistol that has to be chambered during the draw (empty chamber, rounds in the magazine), weapon not in a primary slot, an injured arm (the common lib's `HealthStateInstance.HasInjuredArm`: fractured or blacked, without painkillers). A completely empty pistol is retained.
 - **While active:** the pistol uses `PistolRetention`, every other stance is suppressed, and arm stamina neither drops nor regenerates.
 - **`PistolRetention`** is `PistolCompress` with its own curves (`pistol_retention_enter/exit_position/rotation`) and debuffs instead of buffs: walk speed, sprint speed, sprint acceleration, hip fire and aim speed (`Pistol Retention ...` settings in section 17). It's a separate stance because a `StanceSlot` picks its curves when it's created. Both have the type `PistolCompress`, so `Reconcile` compares stances by instance, not by type.
   - Aiming ends the stance but not its debuffs: `StanceUtils.GetBonusStance` always returns `PistolRetention` while a weapon is retained.
-  - `AimSpeedBonus` slows aiming in, for EFT's aim speed (`StanceState.UpdateAimSpeed`) and alt aim (`AltAimSpeedModifier`). It applies for as long as you aim.
+  - `AimSpeedBonus` slows aiming in, for EFT's aim speed (`StanceState.UpdateAimSpeed`) and alt aim (`AltAimSpeedModifier`). It applies for as long as you aim, so recoil looks stronger too: the view follows the sight at aim speed.
+  - **Scaling:** a setting applies as is at a typical effective weight and skill 0, and the debuff grows with the weight. Movement uses the retained weapon (3 kg), in proportion. Hip fire and aim speed use the pistol (0.8 kg), softened by the `OneHanded...WeightExponent` constants, and the higher of Pistols and Revolvers takes off up to half at elite. Speeds scale as time taken (`GetOneHandedSpeed`), so they never reach 0.
+  - `StatsSystem.EffectiveWeaponWeight` only covers the gun in hands, so `WeaponRetentionSystem` stores the two factors: the retained weapon's when it's taken into the left hand, the pistol's on its first weapon update.
   - Stance springs rest at twice their target, so a curve value of 0.02 moves the pistol 4 cm.
 - **Local player only.** Other players don't see the weapon in the left hand.
 
@@ -321,7 +325,7 @@ In `CameraDeltaTimePatch.cs`:
 
 In `StancePatches.cs`:
 - `HandIKPatch`: Prefix moves the gun to the camera (alt aim) and swings it out after a raise (retention), postfix places the retained weapon and the hands
-- `WeaponRemoveStartPatch`, `WeaponSpawnStartPatch`: Tell `WeaponRetentionSystem` when a gun is lowered or drawn
+- `WeaponRemoveStartPatch`, `WeaponSpawnStartPatch`: Tell `WeaponRetentionSystem` when a gun is lowered or drawn. The first also tells `WeaponDrawSpeedSystem`, before retention finishes the put-away
 - `CompassRetentionPatch`: Puts a retained weapon away before the compass comes out
 - `FovSquashPatch`: Squashes the retained weapon along with the arms, at the moment EFT does it
 - `UpdateWeaponVariablesPatch`: Captures `_aimingSpeed` from PWA on each frame
@@ -403,7 +407,7 @@ HIGH_READY_CHECK_AMMO_SPEED_BUFF  = 1.15f
 ```
 
 ## Known Limitations & TODOs
-- Weapon retention: a wiggle when the left hand is back on the pistol, and sprint movement tweaks, are planned
+- Weapon retention: sprint movement tweaks are planned
 - Several `TODO` comments throughout for refactoring into stance classes or dedicated controllers
 - `SpringAnimators/` classes (`WiggleAnimator`, `IdleAnimator`, `ExtraDetailsAnimator`) are stubs (`AdsAnimator` is implemented, see the tree above)
 - `PatchHooks/` is currently empty

@@ -401,7 +401,7 @@ namespace StanceOverhaul.Patches
         }
     }
 
-    // EFT has accepted the swap by now and knows if it's a quick draw, its stamina cost and draw speed are already applied
+    // postfix, EFT has applied the quick draw's stamina cost and speed by then
     public class WeaponRemoveStartPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -415,6 +415,8 @@ namespace StanceOverhaul.Patches
         {
             if (!StanceReady || !IsLocalPlayer(__instance.Player)) return;
 
+            // has to run first, retention finishes the put-away
+            StanceControllerInstance.DrawSpeedInstance.OnWeaponRemoveStarted(__instance, nextControllerItem);
             StanceControllerInstance.RetentionInstance.OnWeaponRemoveStarted(__instance, nextControllerItem);
         }
     }
@@ -436,31 +438,25 @@ namespace StanceOverhaul.Patches
         }
     }
 
-    // The compass takes the left hand, so a weapon in it is put away first
+    // compass needs the left hand, put the retained weapon away first
     public class CompassRetentionPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.DeclaredMethod(typeof(FirearmController), nameof(FirearmController.SetCompassState));
+            return AccessTools.DeclaredMethod(typeof(Player), nameof(Player.ToggleLeftHand));
         }
 
         [PatchPrefix]
-        private static bool PatchPrefix(FirearmController __instance, bool active)
+        private static bool PatchPrefix(Player __instance, Item item)
         {
-            if (!active || !StanceReady || !IsLocalPlayer(__instance._player) || !__instance.CanChangeCompassState(true)) return true;
+            if (!StanceReady || !IsLocalPlayer(__instance)) return true;
 
-            return !StanceControllerInstance.RetentionInstance.TryPostpone(ShowCompass);
-        }
-
-        private static void ShowCompass()
-        {
-            if (PlayerStateInstance.Player.HandsController is FirearmController controller)
-                controller.SetCompassState(true);
+            // through SetLeftHandItem so EFT redoes its checks
+            return !StanceControllerInstance.RetentionInstance.TryPostpone(() => __instance.SetLeftHandItem(item));
         }
     }
 
-    // EFT squashes the arms here and undoes it at the end of the frame. Laser beams are drawn in between, so the
-    // weapon in the left hand has to be squashed by then too or its lasers start next to the device
+    // the retained weapon has to be squashed together with the arms, or its lasers start next to the device
     public class FovSquashPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -1123,8 +1119,8 @@ namespace StanceOverhaul.Patches
         }
     }
 
-    // EFT sets up a weapon's shot curves on every equip with their timer at 0, the same as firing it, so the gun and camera
-    // kicked on every swap. Start them at the end instead, a real shot sets the timer back to 0
+    // EFT starts a weapon's shot curves on every equip, so the gun and camera kick as if it was fired.
+    // Skip to the end, a real shot resets the timer
     public class EquipRecoilPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()

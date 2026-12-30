@@ -31,9 +31,8 @@ namespace StanceOverhaul.SubSystem.Animator
         private Vector3 _lastBendDirLocal; // torso space, so turning doesn't count as swinging
         private int _lastBendFrame = -10;
 
-        // On a weapon swap EFT takes the upper arm from the new weapon's rig in one frame, and the body animation behind the
-        // forearm changes too. Both are eased over from where they were, or the elbow pops and the wrist twists.
-        // Rotation counts as much as position: the solver only points the arm at the hand and keeps the roll it had.
+        // On a weapon swap EFT moves the upper arm to the new weapon's rig in one frame, which pops the elbow and twists the wrist.
+        // Rotation has to be eased too, the solver keeps whatever roll the arm had.
         private const float SwapBlendTime = 0.3f;
         private const float SwapElbowSwingSpeed = 180f; // deg/s, right after a swap
 
@@ -53,7 +52,7 @@ namespace StanceOverhaul.SubSystem.Animator
         }
 
         /// <summary>
-        /// Runs after EFT has placed the shoulders and before anything reads them.
+        /// Call after EFT has placed the shoulders and before anything reads them.
         /// </summary>
         public void SmoothWeaponSwap(Player? player, float dt)
         {
@@ -76,7 +75,7 @@ namespace StanceOverhaul.SubSystem.Animator
             }
             else if (rig != _shoulderRig || StanceControllerInstance.RetentionInstance.IsWaitingForWeapon)
             {
-                // restarting every frame while waiting keeps the arm where it is
+                // restarts every frame while waiting, so the arm stays put
                 _swapTime = 0f;
                 _shoulderFrom = _shoulder;
                 _forearmFrom = _forearm;
@@ -236,7 +235,7 @@ namespace StanceOverhaul.SubSystem.Animator
         {
             // hand is on a door, compass etc., moving the gun won't bring it closer
             if (player.LeftHandInteractionTarget != null && player.ThirdIkWeight.Value > 0f) return;
-            // or it's on a retained weapon, which isn't attached to the gun
+            // same if it's on a retained weapon
             if (StanceControllerInstance.RetentionInstance.IsActive) return;
             if (solver.IKPositionWeight <= 0f) return;
 

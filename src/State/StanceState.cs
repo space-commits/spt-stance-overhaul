@@ -310,7 +310,7 @@ namespace StanceOverhaul.State
             StanceControllerInstance.PwaAimSpeed = StanceControllerInstance.PwaOriginalAimSpeed * aimSpeedModifier;
         }
 
-        // only aiming in: EFT's own aim out mostly ignores aim speed, so it would only slow alt aim's return
+        // EFT's own aim out mostly ignores aim speed, so only do aiming in
         private float AimInSpeedBonus =>
             AimStateInstance.IsAiming ? StanceUtils.GetBonusStance(ActiveStance)?.AimSpeedBonus ?? 1f : 1f;
 
